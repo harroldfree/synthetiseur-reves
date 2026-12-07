@@ -5,6 +5,7 @@
   <div class="col-md-6 col-lg-5">
     <div class="card card-dream p-4">
       <h1 class="h3 mb-3">Connexion</h1>
+      {% if locked_message %}<div class="alert alert-danger" role="alert"><i class="bi bi-shield-lock" aria-hidden="true"></i> {{ locked_message }}</div>{% endif %}
       <form method="post" novalidate data-loading="Connexion…">
         {% csrf_token %}
         {% include "partials/form_fields.html" %}

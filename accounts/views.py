@@ -1,18 +1,90 @@
-"""Vues d'inscription et d'activation de compte."""
+"""Vues de connexion, d'inscription et d'activation de compte."""
+
+import math
 
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.models import User
+from django.contrib.auth.views import LoginView
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.encoding import force_str
 from django.utils.http import urlsafe_base64_decode
 
+from . import throttle
 from .emails import send_activation_email
-from .forms import ResendActivationForm, SignUpForm
+from .forms import LoginForm, ResendActivationForm, SignUpForm
 from .tokens import activation_token
 
 PENDING_EMAIL_KEY = "activation_email"
+
+
+def lock_message(seconds: int) -> str:
+    """Message affiché pendant un blocage.
+
+    Args:
+        seconds: Durée restante du blocage.
+
+    Returns:
+        Le message, avec la durée arrondie à la minute supérieure.
+    """
+    minutes = max(1, math.ceil(seconds / 60))
+    unit = "minute" if minutes == 1 else "minutes"
+    return f"Trop de tentatives de connexion. Par sécurité, réessayez dans {minutes} {unit}."
+
+
+class ThrottledLoginView(LoginView):
+    """Connexion avec limitation des tentatives (voir ``accounts.throttle``)."""
+
+    template_name = "accounts/login.html"
+    authentication_form = LoginForm
+    redirect_authenticated_user = True
+
+    def post(self, request: HttpRequest, *args, **kwargs) -> HttpResponse:
+        """Refuse la tentative sans vérifier le mot de passe si l'accès est bloqué.
+
+        Args:
+            request: Requête HTTP.
+            *args: Arguments positionnels de la vue.
+            **kwargs: Arguments nommés de la vue.
+
+        Returns:
+            La page de connexion avec le message de blocage (429), ou le
+            traitement normal de la connexion.
+        """
+        username = request.POST.get("username", "")
+        remaining = throttle.lock_remaining_seconds(username, throttle.client_ip(request))
+        if remaining:
+            form = self.get_form_class()(request, initial={"username": username})
+            context = self.get_context_data(form=form, locked_message=lock_message(remaining))
+            return self.render_to_response(context, status=429)
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form) -> HttpResponse:
+        """Compte l'échec avant d'afficher l'erreur.
+
+        Args:
+            form: Formulaire de connexion invalide.
+
+        Returns:
+            La page de connexion avec les erreurs.
+        """
+        throttle.register_failure(
+            self.request.POST.get("username", ""), throttle.client_ip(self.request)
+        )
+        return super().form_invalid(form)
+
+    def form_valid(self, form) -> HttpResponse:
+        """Remet le compteur du compte à zéro puis connecte l'utilisateur.
+
+        Args:
+            form: Formulaire de connexion valide.
+
+        Returns:
+            La redirection après connexion.
+        """
+        throttle.reset(form.get_user().get_username())
+        return super().form_valid(form)
 
 
 def signup(request: HttpRequest) -> HttpResponse:
