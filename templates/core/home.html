@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="hero text-center py-5">
+  <div class="display-1 mb-3 float" aria-hidden="true">🌙</div>
+  <h1 class="display-5 fw-bold">Racontez votre rêve.<br><span class="text-gradient">L'IA lui donne une image.</span></h1>
+  <p class="lead text-secondary col-lg-7 mx-auto mt-3">
+    Enregistrez votre voix au réveil : votre rêve est transcrit, ses émotions analysées,
+    puis illustré. Suivez l'évolution de vos nuits dans un tableau de bord personnel.
+  </p>
+  {% if user.is_authenticated %}
+  <p class="mt-4 fs-5">Bonjour <strong>{{ user.username }}</strong>, vous êtes connecté.</p>
+  {% else %}
+  <div class="d-flex justify-content-center gap-3 mt-4">
+    <a href="{% url 'accounts:signup' %}" class="btn btn-lg btn-dream">Commencer gratuitement</a>
+    <a href="{% url 'accounts:login' %}" class="btn btn-lg btn-outline-light">J'ai déjà un compte</a>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
