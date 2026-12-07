@@ -1,0 +1,28 @@
+[project]
+name = "synthetiseur-reves"
+version = "0.1.0"
+description = "Transcrit, analyse et illustre vos rêves grâce à l'IA."
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["*/migrations/*", "staticfiles"]
+
+[tool.ruff.lint]
+# E/W: PEP8, F: pyflakes, I: imports, B: bugbear, UP: pyupgrade, D: docstrings, BLE: except trop large
+select = ["E", "W", "F", "I", "B", "UP", "D", "BLE", "DJ"]
+ignore = ["D100", "D104", "D105", "D106", "D107"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D", "BLE"]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings"
+python_files = ["test_*.py"]
+addopts = "-q --strict-markers"
+markers = ["django_db: tests qui utilisent la base"]
+filterwarnings = ["ignore::DeprecationWarning"]

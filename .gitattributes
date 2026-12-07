@@ -1,0 +1,7 @@
+# Fins de ligne Linux (LF) pour tous les fichiers texte, quel que soit le systeme
+* text=auto eol=lf
+
+# Fichiers binaires : aucune conversion
+*.png binary
+*.jpg binary
+*.webp binary
