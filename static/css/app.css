@@ -1,0 +1,20 @@
+:root {
+  --dream: #a06cd5;
+  --dream-light: #c8a2ff;
+  --night: #0b0920;
+}
+body {
+  min-height: 100vh;
+  background: radial-gradient(1200px 600px at 10% -10%, #2a1b5e 0%, transparent 60%),
+              radial-gradient(900px 500px at 110% 10%, #1b3a5e 0%, transparent 55%), var(--night);
+  background-attachment: fixed;
+}
+.glass { background: rgba(11, 9, 32, 0.75); backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255,255,255,.06); }
+.text-dream { color: var(--dream-light) !important; }
+.text-gradient { background: linear-gradient(90deg, #c8a2ff, #7fd1ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.btn-dream { background: linear-gradient(135deg, #7b61ff, #a06cd5); color: #fff; border: 0; }
+.btn-dream:hover, .btn-dream:focus-visible { color: #fff; filter: brightness(1.12); }
+.card-dream { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 1rem; }
+.float { animation: float 6s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-10px); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
