@@ -5,7 +5,7 @@
   <div class="col-md-7 col-lg-6">
     <div class="card card-dream p-4">
       <h1 class="h3 mb-3">Créer un compte</h1>
-      <form method="post" novalidate>
+      <form method="post" novalidate data-loading="Création du compte…">
         {% csrf_token %}
         {% include "partials/form_fields.html" %}
         <button class="btn btn-dream w-100 mt-2" type="submit">Créer mon compte</button>
