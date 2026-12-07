@@ -17,13 +17,14 @@ def signup_data(**overrides):
 
 
 @pytest.mark.django_db
-def test_signup_creates_user_and_logs_in(client):
+def test_signup_creates_inactive_user(client):
     response = client.post("/comptes/inscription/", signup_data())
     assert response.status_code == 302
-    assert response.url == "/"
+    assert response.url == "/comptes/activation-envoyee/"
     user = User.objects.get(username="carla")
     assert user.email == "carla@example.com"
-    assert int(client.session["_auth_user_id"]) == user.pk
+    assert not user.is_active
+    assert "_auth_user_id" not in client.session
 
 
 def test_signup_rejects_duplicate_email(client, user):

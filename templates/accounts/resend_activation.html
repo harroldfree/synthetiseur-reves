@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Renvoyer l'e-mail d'activation · Synthétiseur de rêves{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6 col-lg-5">
+    <div class="card card-dream p-4">
+      <h1 class="h3 mb-3">Renvoyer l'e-mail d'activation</h1>
+      <p class="text-secondary small">Saisissez l'adresse utilisée à l'inscription : un nouveau lien vous sera envoyé.</p>
+      <form method="post" novalidate data-loading="Envoi…">
+        {% csrf_token %}
+        {% include "partials/form_fields.html" %}
+        <button class="btn btn-dream w-100 mt-2" type="submit">Renvoyer le lien</button>
+      </form>
+      <p class="mt-3 mb-0 text-secondary small"><a href="{% url 'accounts:login' %}">Retour à la connexion</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}
