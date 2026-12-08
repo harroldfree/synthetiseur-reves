@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Lien invalide · Synthétiseur de rêves{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7 col-lg-6">
+    <div class="card card-dream p-4 text-center">
+      <div class="display-4 mb-2" aria-hidden="true">⌛</div>
+      <h1 class="h3 mb-3">Ce lien n'est plus valable</h1>
+      <p>Il a peut-être expiré, ou votre compte est déjà activé.</p>
+      <div class="d-flex flex-wrap justify-content-center gap-2 mt-2">
+        <a class="btn btn-dream" href="{% url 'accounts:login' %}">Se connecter</a>
+        <a class="btn btn-outline-light" href="{% url 'accounts:resend_activation' %}">Recevoir un nouveau lien</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

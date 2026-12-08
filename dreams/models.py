@@ -1,0 +1,139 @@
+"""Modèle de données des rêves."""
+
+import uuid
+
+from django.conf import settings
+from django.db import models
+
+from .emotions import DEFAULT_EMOTION, EMOTION_CHOICES, EMOTIONS
+
+
+def dream_image_path(instance: "Dream", filename: str) -> str:
+    """Chemin de stockage d'une image : non devinable, rangé par utilisateur.
+
+    Args:
+        instance: Rêve propriétaire de l'image.
+        filename: Nom proposé (seule l'extension est conservée).
+
+    Returns:
+        Le chemin relatif dans le stockage.
+    """
+    extension = filename.rsplit(".", 1)[-1].lower() if "." in filename else "webp"
+    return f"dreams/{instance.user_id}/{uuid.uuid4().hex}.{extension}"
+
+
+class Dream(models.Model):
+    """Un rêve raconté par un utilisateur et son analyse.
+
+    L'audio brut n'est pas conservé (minimisation des données personnelles) :
+    seuls la transcription et les résultats d'analyse sont stockés.
+    L'image (WebP ~50-120 Ko) est placée dans le stockage de fichiers.
+    """
+
+    class Status(models.TextChoices):
+        """Étapes du pipeline de traitement."""
+
+        PENDING = "pending", "En attente"
+        TRANSCRIBING = "transcribing", "Transcription"
+        ANALYZING = "analyzing", "Analyse des émotions"
+        IMAGING = "imaging", "Création de l'image"
+        DONE = "done", "Terminé"
+        FAILED = "failed", "Échec"
+
+    class Source(models.TextChoices):
+        """Mode de saisie du rêve."""
+
+        AUDIO = "audio", "Audio"
+        TEXT = "text", "Texte"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="dreams",
+        verbose_name="utilisateur",
+    )
+    created_at = models.DateTimeField("créé le", auto_now_add=True)
+    updated_at = models.DateTimeField("modifié le", auto_now=True)
+    source = models.CharField("source", max_length=10, choices=Source.choices, default=Source.AUDIO)
+    status = models.CharField(
+        "statut", max_length=20, choices=Status.choices, default=Status.PENDING
+    )
+    error_message = models.CharField("message d'erreur", max_length=300, blank=True)
+
+    title = models.CharField("titre", max_length=120, blank=True)
+    transcript = models.TextField("transcription", blank=True)
+    summary = models.TextField("résumé", blank=True)
+    audio_duration = models.FloatField("durée audio (s)", null=True, blank=True)
+
+    emotion = models.CharField(
+        "émotion dominante", max_length=20, choices=EMOTION_CHOICES, blank=True
+    )
+    emotion_scores = models.JSONField("scores des émotions", default=dict, blank=True)
+    analysis_source = models.CharField("source de l'analyse", max_length=20, blank=True)
+
+    image_prompt = models.TextField("prompt de l'image", blank=True)
+    image = models.FileField("image", upload_to=dream_image_path, max_length=200, blank=True)
+    image_mime = models.CharField("type MIME de l'image", max_length=30, blank=True)
+    image_source = models.CharField("source de l'image", max_length=20, blank=True)
+
+    timings = models.JSONField("durées des étapes (ms)", default=dict, blank=True)
+
+    class Meta:
+        verbose_name = "rêve"
+        verbose_name_plural = "rêves"
+        ordering = ["-created_at"]
+        indexes = [
+            models.Index(fields=["user", "-created_at"], name="dream_user_date_idx"),
+            models.Index(fields=["user", "emotion"], name="dream_user_emotion_idx"),
+        ]
+
+    def __str__(self) -> str:
+        """Représentation lisible."""
+        return self.title or f"Rêve #{self.pk}"
+
+    @property
+    def is_processing(self) -> bool:
+        """Indique si le pipeline est encore en cours."""
+        return self.status not in {self.Status.DONE, self.Status.FAILED}
+
+    @property
+    def has_image(self) -> bool:
+        """Indique si une image est disponible."""
+        return bool(self.image_mime)
+
+    @property
+    def emotion_meta(self):
+        """Métadonnées d'affichage de l'émotion dominante."""
+        return EMOTIONS.get(self.emotion or DEFAULT_EMOTION, EMOTIONS[DEFAULT_EMOTION])
+
+    @property
+    def progress(self) -> int:
+        """Avancement du pipeline en pourcentage (barre de progression)."""
+        steps = {
+            self.Status.PENDING: 5,
+            self.Status.TRANSCRIBING: 25,
+            self.Status.ANALYZING: 55,
+            self.Status.IMAGING: 80,
+            self.Status.DONE: 100,
+            self.Status.FAILED: 100,
+        }
+        return steps.get(self.status, 0)
+
+    @property
+    def total_ms(self) -> int:
+        """Durée totale de traitement en millisecondes."""
+        return int(sum(v for v in (self.timings or {}).values() if isinstance(v, int | float)))
+
+    def scores_display(self) -> list[tuple]:
+        """Scores triés, prêts pour l'affichage.
+
+        Returns:
+            Liste de tuples ``(meta, pourcentage)``.
+        """
+        return [
+            (EMOTIONS[code], round(value * 100))
+            for code, value in sorted(
+                (self.emotion_scores or {}).items(), key=lambda item: item[1], reverse=True
+            )
+            if code in EMOTIONS
+        ]

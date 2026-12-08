@@ -73,6 +73,9 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "core",
+    "accounts",
+    "dreams",
 ]
 
 MIDDLEWARE = [
@@ -116,12 +119,47 @@ DATABASES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- Authentification -------------------------------------------------------
+# Politique de mot de passe : 13 caractères minimum, au moins une lettre et un chiffre,
+# pas trop proche du nom ou de l'e-mail, pas dans la liste des mots de passe courants.
+PASSWORD_MIN_LENGTH = env_int("PASSWORD_MIN_LENGTH", 13)
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": PASSWORD_MIN_LENGTH},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {"NAME": "accounts.validators.LettersAndDigitsValidator"},
 ]
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "core:home"
+LOGOUT_REDIRECT_URL = "core:home"
+# Limitation des tentatives de connexion (accounts/throttle.py).
+LOGIN_MAX_ATTEMPTS = env_int("LOGIN_MAX_ATTEMPTS", 5)
+LOGIN_MAX_ATTEMPTS_PER_IP = env_int("LOGIN_MAX_ATTEMPTS_PER_IP", 20)
+LOGIN_LOCK_MINUTES = env_int("LOGIN_LOCK_MINUTES", 15)
+
+# --- Emails -----------------------------------------------------------------
+# Avec EMAIL_HOST_USER renseigné (Gmail : mot de passe d'application), les emails
+# partent réellement en SMTP ; sinon ils s'affichent dans la console
+# (développement, tests, CI) et aucun identifiant n'est nécessaire.
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_BACKEND = (
+    "django.core.mail.backends.smtp.EmailBackend"
+    if EMAIL_HOST_USER
+    else "django.core.mail.backends.console.EmailBackend"
+)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "smtp.gmail.com")
+EMAIL_PORT = env_int("EMAIL_PORT", 587)
+EMAIL_USE_TLS = env_bool("EMAIL_USE_TLS", True)
+EMAIL_TIMEOUT = env_int("EMAIL_TIMEOUT", 10)
+DEFAULT_FROM_EMAIL = os.getenv(
+    "DEFAULT_FROM_EMAIL", f"Synthétiseur de rêves <{EMAIL_HOST_USER or 'noreply@localhost'}>"
+)
+# Durée de validité des liens envoyés par email (activation), en secondes.
+PASSWORD_RESET_TIMEOUT = env_int("ACCOUNT_LINK_TIMEOUT", 3 * 24 * 3600)
 
 # --- Internationalisation ---------------------------------------------------
 LANGUAGE_CODE = "fr-fr"
@@ -132,3 +170,4 @@ USE_TZ = True
 # --- Fichiers statiques -----------------------------------------------------
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [BASE_DIR / "static"]

@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Connexion · Synthétiseur de rêves{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6 col-lg-5">
+    <div class="card card-dream p-4">
+      <h1 class="h3 mb-3">Connexion</h1>
+      {% if locked_message %}<div class="alert alert-danger" role="alert"><i class="bi bi-shield-lock" aria-hidden="true"></i> {{ locked_message }}</div>{% endif %}
+      <form method="post" novalidate data-loading="Connexion…">
+        {% csrf_token %}
+        {% include "partials/form_fields.html" %}
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn btn-dream w-100 mt-2" type="submit">Se connecter</button>
+      </form>
+      <p class="mt-2 mb-0 text-end small"><a href="{% url 'accounts:password_reset' %}">Mot de passe oublié ?</a></p>
+      <p class="mt-3 mb-0 text-secondary small">Pas encore de compte ? <a href="{% url 'accounts:signup' %}">Inscrivez-vous</a></p>
+      <p class="mt-1 mb-0 text-secondary small">E-mail d'activation non reçu ? <a href="{% url 'accounts:resend_activation' %}">Le renvoyer</a></p>
+    </div>
+  </div>
+</div>
+{% endblock %}
