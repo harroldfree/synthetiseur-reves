@@ -22,9 +22,15 @@
       </button>
       <div class="collapse navbar-collapse" id="nav">
         {% if user.is_authenticated %}
-        <form method="post" action="{% url 'accounts:logout' %}" class="d-flex align-items-center gap-2 ms-auto" data-loading="Déconnexion…">
+        <ul class="navbar-nav me-auto">
+          {% with name=request.resolver_match.url_name %}
+          <li class="nav-item"><a class="nav-link {% if name == 'create' %}active{% endif %}" href="{% url 'dreams:create' %}"><i class="bi bi-mic"></i> Nouveau rêve</a></li>
+          <li class="nav-item"><a class="nav-link {% if name == 'list' %}active{% endif %}" href="{% url 'dreams:list' %}"><i class="bi bi-journal-text"></i> Historique</a></li>
+          {% endwith %}
+        </ul>
+        <form method="post" action="{% url 'accounts:logout' %}" class="d-flex align-items-center gap-2" data-loading="Déconnexion…">
           {% csrf_token %}
-          <span class="text-secondary small d-none d-lg-inline">{{ user.username }}</span>
+          <span class="text-secondary small"><i class="bi bi-person-circle" aria-hidden="true"></i> {{ user.username }}</span>
           <button class="btn btn-sm btn-outline-light" type="submit"><i class="bi bi-box-arrow-right"></i> Déconnexion</button>
         </form>
         {% else %}
@@ -50,6 +56,9 @@
     {% endif %}
     {% block content %}{% endblock %}
   </main>
+  <footer class="container py-4 text-center text-secondary small">
+    Vos enregistrements audio ne sont jamais conservés.
+  </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" defer></script>
   <script src="{% static 'js/form-loading.js' %}" defer></script>

@@ -16,6 +16,21 @@ body {
 .btn-dream:hover, .btn-dream:focus-visible { color: #fff; filter: brightness(1.12); }
 .btn-dream:disabled { color: #fff; opacity: .75; }
 .card-dream { background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 1rem; }
+.dream-card { transition: transform .15s ease, border-color .15s ease; overflow: hidden; }
+.dream-card:hover, .dream-card:focus-visible { transform: translateY(-3px); border-color: rgba(200,162,255,.5); }
+.placeholder-img { aspect-ratio: 1 / 1; background: radial-gradient(circle at 50% 40%, var(--emo), #120f2e 75%); }
+.emo-badge { background: color-mix(in srgb, var(--emo) 25%, transparent); border: 1px solid var(--emo); color: #fff; font-weight: 500; }
+.transcript { white-space: pre-line; line-height: 1.7; }
+.record-btn {
+  width: 110px; height: 110px; border-radius: 50%; border: 0; font-size: 2.6rem; color: #fff;
+  background: linear-gradient(135deg, #7b61ff, #a06cd5); box-shadow: 0 0 0 0 rgba(160,108,213,.6);
+  transition: transform .15s ease;
+}
+.record-btn:hover { transform: scale(1.05); }
+.record-btn:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.record-btn.recording { background: linear-gradient(135deg, #e63946, #ff6b6b); animation: pulse 1.4s infinite; }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(230,57,70,.6); } 70% { box-shadow: 0 0 0 22px rgba(230,57,70,0); } 100% { box-shadow: 0 0 0 0 rgba(230,57,70,0); } }
 .float { animation: float 6s ease-in-out infinite; }
 @keyframes float { 50% { transform: translateY(-10px); } }
+details > summary { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }

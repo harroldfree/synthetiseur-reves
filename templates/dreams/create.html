@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Nouveau rêve · Synthétiseur de rêves{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h1 class="h3">Racontez votre rêve</h1>
+    <p class="text-secondary">Enregistrement de {{ max_seconds }} secondes maximum. L'audio n'est jamais conservé : seul le texte de votre rêve est gardé.</p>
+
+    {% if form.errors %}
+    <div class="alert alert-danger" role="alert">{% for errs in form.errors.values %}{% for e in errs %}{{ e }} {% endfor %}{% endfor %}</div>
+    {% endif %}
+
+    <div class="card card-dream p-4 text-center mb-4" id="recorder" data-max-seconds="{{ max_seconds }}" data-max-mb="{{ max_mb }}" data-upload-url="{% url 'dreams:create' %}">
+      <button type="button" class="record-btn mx-auto" id="record-btn" aria-pressed="false" aria-label="Démarrer l'enregistrement">
+        <i class="bi bi-mic-fill" aria-hidden="true"></i>
+      </button>
+      <div class="mt-3 fs-4 font-monospace" id="timer" aria-live="polite">00:00</div>
+      <canvas id="visualizer" class="w-100 mt-2" height="60" aria-hidden="true"></canvas>
+      <p class="text-secondary small mb-0" id="record-hint">Appuyez sur le micro et racontez votre rêve à voix haute.</p>
+      <audio id="preview" class="w-100 mt-3 d-none" controls></audio>
+      <div class="d-flex justify-content-center gap-2 mt-3 d-none" id="record-actions">
+        <button type="button" class="btn btn-outline-light" id="discard-btn"><i class="bi bi-arrow-counterclockwise"></i> Recommencer</button>
+        <button type="button" class="btn btn-dream" id="send-btn"><i class="bi bi-stars"></i> Synthétiser mon rêve</button>
+      </div>
+      <div class="alert alert-danger mt-3 d-none" id="record-error" role="alert"></div>
+    </div>
+
+    <details class="card card-dream p-3">
+      <summary class="fw-semibold">Pas de micro ? Importez un fichier ou écrivez votre rêve</summary>
+      <form method="post" enctype="multipart/form-data" class="mt-3" data-loading="Envoi…">
+        {% csrf_token %}
+        <div class="mb-3">
+          <label class="form-label" for="id_audio">Fichier audio (webm, mp3, m4a, wav… {{ max_mb }} Mo max)</label>
+          <input type="file" name="audio" id="id_audio" accept="audio/*" class="form-control">
+        </div>
+        <div class="mb-3">
+          <label class="form-label" for="id_text">{{ form.text.label }}</label>
+          <textarea name="text" id="id_text" rows="5" class="form-control" maxlength="5000" placeholder="Cette nuit, je me trouvais…">{{ form.text.value|default_if_none:'' }}</textarea>
+        </div>
+        <button type="submit" class="btn btn-dream"><i class="bi bi-send"></i> Envoyer</button>
+      </form>
+    </details>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}{% load static %}<script src="{% static 'js/recorder.js' %}" defer></script>{% endblock %}
