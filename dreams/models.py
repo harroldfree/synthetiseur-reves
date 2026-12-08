@@ -4,6 +4,7 @@ import uuid
 
 from django.conf import settings
 from django.db import models
+from django.urls import reverse
 
 from .emotions import DEFAULT_EMOTION, EMOTION_CHOICES, EMOTIONS
 
@@ -90,6 +91,10 @@ class Dream(models.Model):
     def __str__(self) -> str:
         """Représentation lisible."""
         return self.title or f"Rêve #{self.pk}"
+
+    def get_absolute_url(self) -> str:
+        """URL de la page de détail."""
+        return reverse("dreams:detail", args=[self.pk])
 
     @property
     def is_processing(self) -> bool:

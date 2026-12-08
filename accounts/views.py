@@ -98,7 +98,7 @@ def signup(request: HttpRequest) -> HttpResponse:
         Le formulaire, ou une redirection vers la page « e-mail envoyé ».
     """
     if request.user.is_authenticated:
-        return redirect("core:home")
+        return redirect("dreams:list")
     form = SignUpForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         user = form.save(commit=False)
@@ -150,7 +150,7 @@ def activate(request: HttpRequest, uidb64: str, token: str) -> HttpResponse:
         token: Jeton d'activation.
 
     Returns:
-        Une redirection vers l'accueil, ou la page « lien invalide » (400).
+        Une redirection vers « Nouveau rêve », ou la page « lien invalide » (400).
     """
     try:
         user = User.objects.get(pk=force_str(urlsafe_base64_decode(uidb64)))
@@ -163,7 +163,7 @@ def activate(request: HttpRequest, uidb64: str, token: str) -> HttpResponse:
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session.pop(PENDING_EMAIL_KEY, None)
     messages.success(request, "Votre compte est activé. Bienvenue !")
-    return redirect("core:home")
+    return redirect("dreams:create")
 
 
 def resend_activation(request: HttpRequest) -> HttpResponse:

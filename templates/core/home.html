@@ -7,13 +7,9 @@
     Enregistrez votre voix au réveil : votre rêve est transcrit, ses émotions analysées,
     puis illustré. Suivez l'évolution de vos nuits dans un tableau de bord personnel.
   </p>
-  {% if user.is_authenticated %}
-  <p class="mt-4 fs-5">Bonjour <strong>{{ user.username }}</strong>, vous êtes connecté.</p>
-  {% else %}
   <div class="d-flex justify-content-center gap-3 mt-4">
     <a href="{% url 'accounts:signup' %}" class="btn btn-lg btn-dream">Commencer gratuitement</a>
     <a href="{% url 'accounts:login' %}" class="btn btn-lg btn-outline-light">J'ai déjà un compte</a>
   </div>
-  {% endif %}
 </section>
 {% endblock %}

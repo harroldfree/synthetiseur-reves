@@ -1,7 +1,10 @@
 """Tests du modèle Dream."""
 
+from datetime import timedelta
+
 import pytest
 from django.contrib.auth.models import User
+from django.utils import timezone
 
 from dreams.emotions import EMOTIONS
 from dreams.models import Dream, dream_image_path
@@ -28,6 +31,10 @@ def test_str_titre_ou_numero(user):
 def test_tri_du_plus_recent_au_plus_ancien(user):
     ancien = Dream.objects.create(user=user, title="ancien")
     recent = Dream.objects.create(user=user, title="récent")
+    # Dates fixées : deux créations peuvent tomber dans la même milliseconde.
+    now = timezone.now()
+    Dream.objects.filter(pk=ancien.pk).update(created_at=now - timedelta(days=1))
+    Dream.objects.filter(pk=recent.pk).update(created_at=now)
     assert list(user.dreams.all()) == [recent, ancien]
 
 

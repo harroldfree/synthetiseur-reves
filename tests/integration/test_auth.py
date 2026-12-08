@@ -34,12 +34,15 @@ def test_signup_rejects_duplicate_email(client, user):
 
 
 def test_signup_redirects_authenticated(auth_client):
-    assert auth_client.get("/comptes/inscription/").status_code == 302
+    response = auth_client.get("/comptes/inscription/")
+    assert response.status_code == 302
+    assert response.url == "/reves/"
 
 
 def test_login_and_logout(client, user):
     response = client.post("/comptes/connexion/", {"username": "alice", "password": PASSWORD})
     assert response.status_code == 302
+    assert response.url == "/reves/"
     assert "_auth_user_id" in client.session
     response = client.post("/comptes/deconnexion/")
     assert response.status_code == 302

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ dream }} · Synthétiseur de rêves{% endblock %}
+{% block content %}
+<a href="{% url 'dreams:list' %}" class="link-secondary small"><i class="bi bi-arrow-left"></i> Historique</a>
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-2 mb-3">
+  <div>
+    <h1 class="h3 mb-1">{{ dream.title|default:"Rêve sans titre" }}</h1>
+    <p class="text-secondary small mb-0">{{ dream.created_at|date:"l j F Y · H:i" }} · {{ dream.get_source_display }}{% if dream.audio_duration %} · {{ dream.audio_duration|floatformat:0 }} s{% endif %}</p>
+  </div>
+  {% if dream.emotion %}<span class="badge emo-badge fs-6" style="--emo: {{ dream.emotion_meta.color }}">{{ dream.emotion_meta.emoji }} {{ dream.emotion_meta.label }}</span>{% endif %}
+</div>
+
+{% if dream.status == 'failed' %}
+<div class="alert alert-danger" role="alert">Le traitement de ce rêve a échoué.{% if dream.error_message %} {{ dream.error_message }}{% endif %}</div>
+{% elif dream.is_processing %}
+<div class="alert alert-info" role="status"><i class="bi bi-hourglass-split"></i> Votre rêve est enregistré. Statut : <strong>{{ dream.get_status_display }}</strong>.</div>
+{% endif %}
+
+{% if dream.transcript %}
+<div class="card card-dream p-3 mb-3"><h2 class="h6 text-dream">Récit</h2><p class="mb-0 transcript">{{ dream.transcript|linebreaksbr }}</p></div>
+{% endif %}
+<form method="post" action="{% url 'dreams:delete' dream.pk %}" onsubmit="return confirm('Supprimer définitivement ce rêve ?');">
+  {% csrf_token %}
+  <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash"></i> Supprimer</button>
+</form>
+{% endblock %}

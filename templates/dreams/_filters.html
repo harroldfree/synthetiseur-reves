@@ -1,0 +1,30 @@
+<form method="get" class="card card-dream p-3 mb-4" role="search" aria-label="Filtrer les rêves">
+  <div class="row g-2 align-items-end">
+    <div class="col-6 col-md-2">
+      <label class="form-label small" for="id_date_from">Du</label>
+      <input type="date" name="date_from" id="id_date_from" class="form-control form-control-sm" value="{{ form.date_from.value|default_if_none:'' }}">
+    </div>
+    <div class="col-6 col-md-2">
+      <label class="form-label small" for="id_date_to">Au</label>
+      <input type="date" name="date_to" id="id_date_to" class="form-control form-control-sm" value="{{ form.date_to.value|default_if_none:'' }}">
+    </div>
+    <div class="col-6 col-md-3">
+      <label class="form-label small" for="id_emotion">Humeur</label>
+      <select name="emotion" id="id_emotion" class="form-select form-select-sm">
+        {% for value, label in form.fields.emotion.choices %}
+        <option value="{{ value }}" {% if form.emotion.value == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    {% if show_search %}
+    <div class="col-6 col-md-3">
+      <label class="form-label small" for="id_q">Recherche</label>
+      <input type="search" name="q" id="id_q" class="form-control form-control-sm" value="{{ form.q.value|default_if_none:'' }}" placeholder="Mot-clé…">
+    </div>
+    {% endif %}
+    <div class="col-12 col-md-2 d-flex gap-2">
+      <button class="btn btn-sm btn-dream flex-fill" type="submit"><i class="bi bi-funnel"></i> Filtrer</button>
+      <a class="btn btn-sm btn-outline-secondary" href="{{ request.path }}" aria-label="Réinitialiser les filtres"><i class="bi bi-x-lg"></i></a>
+    </div>
+  </div>
+</form>

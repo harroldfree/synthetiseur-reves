@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Mes rêves · Synthétiseur de rêves{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Mes rêves</h1>
+  <a href="{% url 'dreams:create' %}" class="btn btn-dream"><i class="bi bi-mic"></i> Nouveau rêve</a>
+</div>
+{% include "dreams/_filters.html" with show_search=True %}
+{% if page.object_list %}
+<div class="row g-4">
+  {% for dream in page.object_list %}
+  <div class="col-sm-6 col-lg-4">
+    <a href="{{ dream.get_absolute_url }}" class="card card-dream dream-card h-100 text-decoration-none">
+      <div class="card-img-top placeholder-img d-flex align-items-center justify-content-center" style="--emo: {{ dream.emotion_meta.color }}">
+        <span class="fs-1" aria-hidden="true">{{ dream.emotion_meta.emoji }}</span>
+      </div>
+      <div class="card-body">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <h2 class="h6 card-title text-light mb-1">{{ dream.title|default:"Rêve sans titre" }}</h2>
+          {% if dream.emotion %}<span class="badge emo-badge" style="--emo: {{ dream.emotion_meta.color }}">{{ dream.emotion_meta.emoji }} {{ dream.emotion_meta.label }}</span>{% endif %}
+        </div>
+        <p class="small text-secondary mb-0">{{ dream.created_at|date:"l j F Y · H:i" }} · {{ dream.get_source_display }}</p>
+        {% if dream.status == 'failed' %}<span class="badge text-bg-danger mt-2">Échec</span>{% elif dream.is_processing %}<span class="badge text-bg-secondary mt-2">{{ dream.get_status_display }}</span>{% endif %}
+      </div>
+    </a>
+  </div>
+  {% endfor %}
+</div>
+{% if page.has_other_pages %}
+<nav class="mt-4" aria-label="Pagination">
+  <ul class="pagination justify-content-center">
+    {% if page.has_previous %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page.previous_page_number }}">Précédent</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">{{ page.number }} / {{ page.paginator.num_pages }}</span></li>
+    {% if page.has_next %}<li class="page-item"><a class="page-link" href="?{{ querystring }}&page={{ page.next_page_number }}">Suivant</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+{% else %}
+<div class="text-center py-5 text-secondary">
+  <div class="display-4" aria-hidden="true">🌌</div>
+  <p class="mt-3">Aucun rêve ici pour le moment.</p>
+  <a class="btn btn-dream" href="{% url 'dreams:create' %}">Enregistrer mon premier rêve</a>
+</div>
+{% endif %}
+{% endblock %}

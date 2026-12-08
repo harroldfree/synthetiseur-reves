@@ -133,7 +133,7 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "accounts.validators.LettersAndDigitsValidator"},
 ]
 LOGIN_URL = "accounts:login"
-LOGIN_REDIRECT_URL = "core:home"
+LOGIN_REDIRECT_URL = "dreams:list"
 LOGOUT_REDIRECT_URL = "core:home"
 # Limitation des tentatives de connexion (accounts/throttle.py).
 LOGIN_MAX_ATTEMPTS = env_int("LOGIN_MAX_ATTEMPTS", 5)
@@ -171,3 +171,13 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
+
+# Uploads audio : limite stricte pour protéger la mémoire du serveur.
+MAX_AUDIO_MB = env_int("MAX_AUDIO_MB", 10)
+DATA_UPLOAD_MAX_MEMORY_SIZE = (MAX_AUDIO_MB + 1) * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = DATA_UPLOAD_MAX_MEMORY_SIZE
+
+# --- Paramètres métier ------------------------------------------------------
+DREAMS = {
+    "MAX_AUDIO_SECONDS": env_int("MAX_AUDIO_SECONDS", 300),
+}
