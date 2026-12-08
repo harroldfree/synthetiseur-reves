@@ -1,18 +1,20 @@
 """Vues transverses : accueil et pages d'erreur."""
 
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 
 
 def home(request: HttpRequest) -> HttpResponse:
-    """Page d'accueil publique.
+    """Page d'accueil publique, redirige les utilisateurs connectés.
 
     Args:
         request: Requête HTTP.
 
     Returns:
-        La page d'accueil.
+        La page d'accueil ou une redirection vers l'historique.
     """
+    if request.user.is_authenticated:
+        return redirect("dreams:list")
     return render(request, "core/home.html")
 
 
