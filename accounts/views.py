@@ -6,6 +6,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.models import User
 from django.contrib.auth.views import LoginView
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.utils.encoding import force_str
@@ -102,7 +103,17 @@ def signup(request: HttpRequest) -> HttpResponse:
     if request.method == "POST" and form.is_valid():
         user = form.save(commit=False)
         user.is_active = False
-        user.save()
+        try:
+            with transaction.atomic():
+                user.save()
+        except IntegrityError:
+            # Deux inscriptions simultanées : le formulaire n'a pas pu voir le doublon,
+            # la contrainte unique de la base l'a refusé. On répond par un message clair.
+            if User.objects.filter(email__iexact=user.email).exists():
+                form.add_error("email", "Cette adresse e-mail est déjà utilisée.")
+            else:
+                form.add_error("username", "Ce nom d'utilisateur est déjà pris.")
+            return render(request, "accounts/signup.html", {"form": form})
         if not send_activation_email(request, user):
             messages.warning(
                 request,
