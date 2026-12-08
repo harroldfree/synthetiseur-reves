@@ -1,0 +1,181 @@
+"""Tests de l'enregistrement, de l'historique et de la suppression des rêves."""
+
+from datetime import timedelta
+
+import pytest
+from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.utils import timezone
+
+from dreams.models import Dream
+
+from .conftest import PASSWORD
+
+FEAR_TEXT = "J'étais poursuivi par un monstre dans le noir et j'avais très peur de tomber."
+
+
+@pytest.fixture
+def other_user(db):
+    return User.objects.create_user("bob", "bob@example.com", PASSWORD)
+
+
+@pytest.fixture
+def audio_file():
+    return SimpleUploadedFile(
+        "reve.webm", b"\x1aE\xdf\xa3" + b"0" * 4000, content_type="audio/webm"
+    )
+
+
+@pytest.fixture
+def make_dream(user):
+    def factory(owner=None, **fields):
+        return Dream.objects.create(user=owner or user, **fields)
+
+    return factory
+
+
+@pytest.mark.parametrize("url", ["/reves/", "/reves/nouveau/", "/reves/1/"])
+def test_pages_require_login(client, db, url):
+    response = client.get(url)
+    assert response.status_code == 302
+    assert response.url.startswith("/comptes/connexion/")
+
+
+def test_menu_links(auth_client):
+    content = auth_client.get("/reves/").content.decode()
+    assert 'href="/reves/nouveau/"' in content
+    assert "Historique" in content
+    assert "alice" in content  # nom de l'utilisateur connecté, toujours visible
+
+
+def test_create_page(auth_client):
+    response = auth_client.get("/reves/nouveau/")
+    assert response.status_code == 200
+    content = response.content.decode()
+    assert 'id="recorder"' in content
+    assert "js/recorder.js" in content
+
+
+def test_create_text_dream(auth_client, user):
+    response = auth_client.post("/reves/nouveau/", {"text": FEAR_TEXT})
+    dream = Dream.objects.get(user=user)
+    assert response.status_code == 302
+    assert response.url == f"/reves/{dream.pk}/"
+    assert dream.source == Dream.Source.TEXT
+    assert dream.transcript == FEAR_TEXT
+    assert dream.status == Dream.Status.PENDING
+
+
+def test_create_audio_dream_json(auth_client, user, audio_file):
+    response = auth_client.post(
+        "/reves/nouveau/", {"audio": audio_file}, HTTP_ACCEPT="application/json"
+    )
+    assert response.status_code == 201
+    dream = Dream.objects.get(user=user)
+    assert response.json() == {"id": dream.pk, "url": f"/reves/{dream.pk}/"}
+    assert dream.source == Dream.Source.AUDIO
+    assert dream.transcript == ""
+
+
+def test_audio_is_not_stored(auth_client, user, audio_file, tmp_path, settings):
+    settings.MEDIA_ROOT = tmp_path
+    auth_client.post("/reves/nouveau/", {"audio": audio_file})
+    assert not any(tmp_path.iterdir())
+    assert not Dream.objects.get(user=user).image
+
+
+def test_create_rejects_short_text(auth_client):
+    response = auth_client.post("/reves/nouveau/", {"text": "trop court"})
+    assert response.status_code == 200
+    assert "5 mots minimum" in response.content.decode()
+    assert Dream.objects.count() == 0
+
+
+def test_create_rejects_empty_submission(auth_client):
+    response = auth_client.post("/reves/nouveau/", {})
+    assert "Enregistrez votre rêve ou écrivez-le." in response.content.decode()
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "content_type", "error"),
+    [
+        ("notes.txt", b"x" * 4000, "text/plain", "Format audio non supporté."),
+        ("reve.webm", b"x" * 100, "audio/webm", "Enregistrement trop court."),
+    ],
+)
+def test_create_rejects_bad_audio_json(auth_client, name, content, content_type, error):
+    upload = SimpleUploadedFile(name, content, content_type=content_type)
+    response = auth_client.post(
+        "/reves/nouveau/", {"audio": upload}, HTTP_ACCEPT="application/json"
+    )
+    assert response.status_code == 400
+    assert error in response.json()["error"]
+
+
+def test_create_rejects_too_large_audio(auth_client, settings):
+    settings.MAX_AUDIO_MB = 0
+    upload = SimpleUploadedFile("reve.webm", b"x" * 4000, content_type="audio/webm")
+    response = auth_client.post("/reves/nouveau/", {"audio": upload})
+    assert "Fichier trop volumineux" in response.content.decode()
+
+
+def test_list_empty_state(auth_client):
+    assert "Aucun rêve ici pour le moment." in auth_client.get("/reves/").content.decode()
+
+
+def test_list_shows_only_own_dreams(auth_client, make_dream, other_user):
+    make_dream(title="Mon rêve")
+    make_dream(owner=other_user, title="Rêve de Bob")
+    content = auth_client.get("/reves/").content.decode()
+    assert "Mon rêve" in content
+    assert "Rêve de Bob" not in content
+
+
+def test_list_filters(auth_client, make_dream):
+    make_dream(title="Forêt", emotion="serenite", transcript="une forêt calme")
+    make_dream(title="Métro", emotion="peur", transcript="un métro sans fin")
+    by_emotion = auth_client.get("/reves/?emotion=peur").content.decode()
+    assert "Métro" in by_emotion and "Forêt" not in by_emotion
+    by_search = auth_client.get("/reves/?q=forêt").content.decode()
+    assert "Forêt" in by_search and "Métro" not in by_search
+
+
+def test_list_pagination(auth_client, make_dream):
+    now = timezone.now()
+    for i in range(13):
+        dream = make_dream(title=f"Rêve {i}")
+        # Dates distinctes : le plus ancien (Rêve 0) tombe sur la page 2.
+        Dream.objects.filter(pk=dream.pk).update(created_at=now - timedelta(hours=13 - i))
+    first = auth_client.get("/reves/").content.decode()
+    assert "1 / 2" in first
+    second = auth_client.get("/reves/?page=2").content.decode()
+    assert "Rêve 0" in second
+
+
+def test_detail(auth_client, make_dream):
+    dream = make_dream(title="La forêt", transcript=FEAR_TEXT)
+    content = auth_client.get(f"/reves/{dream.pk}/").content.decode()
+    assert "La forêt" in content
+    assert "monstre dans le noir" in content
+    assert "En attente" in content
+
+
+def test_other_user_cannot_access(client, other_user, make_dream):
+    dream = make_dream()
+    client.force_login(other_user)
+    assert client.get(f"/reves/{dream.pk}/").status_code == 404
+    assert client.post(f"/reves/{dream.pk}/supprimer/").status_code == 404
+    assert Dream.objects.filter(pk=dream.pk).exists()
+
+
+def test_delete(auth_client, make_dream):
+    dream = make_dream()
+    response = auth_client.post(f"/reves/{dream.pk}/supprimer/")
+    assert response.status_code == 302
+    assert response.url == "/reves/"
+    assert not Dream.objects.filter(pk=dream.pk).exists()
+
+
+def test_delete_requires_post(auth_client, make_dream):
+    dream = make_dream()
+    assert auth_client.get(f"/reves/{dream.pk}/supprimer/").status_code == 405

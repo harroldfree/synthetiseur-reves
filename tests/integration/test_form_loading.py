@@ -15,4 +15,4 @@ def test_auth_forms_have_loading_indicator(client, url, text):
 
 
 def test_logout_form_has_loading_indicator(auth_client):
-    assert 'data-loading="Déconnexion…"' in auth_client.get("/").content.decode()
+    assert 'data-loading="Déconnexion…"' in auth_client.get("/reves/").content.decode()

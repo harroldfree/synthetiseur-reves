@@ -48,7 +48,7 @@ def test_activation_link_activates_and_logs_in(client, mailoutbox):
     user = signup(client)
     response = client.get(activation_path(mailoutbox[0]))
     assert response.status_code == 302
-    assert response.url == "/"
+    assert response.url == "/reves/nouveau/"
     user.refresh_from_db()
     assert user.is_active
     assert int(client.session["_auth_user_id"]) == user.pk
