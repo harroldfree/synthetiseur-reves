@@ -1,9 +1,10 @@
-"""Client Groq : transcription Whisper (API compatible OpenAI).
+"""Client Groq : transcription Whisper et LLM (API compatible OpenAI).
 
 On appelle l'API REST directement plutôt que via le SDK pour garder la
 maîtrise des timeouts, des retries et du traçage.
 """
 
+import json
 from dataclasses import dataclass
 
 from .http import ApiError, CallRecorder, request_with_retry
@@ -35,6 +36,7 @@ class GroqClient:
         *,
         base_url: str = "https://api.groq.com/openai/v1",
         stt_model: str = "whisper-large-v3-turbo",
+        llm_model: str = "llama-3.3-70b-versatile",
         timeout: float = 30,
         max_retries: int = 2,
         recorder: CallRecorder | None = None,
@@ -45,6 +47,7 @@ class GroqClient:
             api_key: Clé API Groq.
             base_url: URL de base de l'API.
             stt_model: Modèle de transcription.
+            llm_model: Modèle de langage pour l'analyse.
             timeout: Timeout par tentative, en secondes.
             max_retries: Nombre de nouvelles tentatives.
             recorder: Callback de monitoring des appels.
@@ -57,6 +60,7 @@ class GroqClient:
         self.api_key = api_key
         self.base_url = base_url.rstrip("/")
         self.stt_model = stt_model
+        self.llm_model = llm_model
         self.timeout = timeout
         self.max_retries = max_retries
         self.recorder = recorder
@@ -102,3 +106,46 @@ class GroqClient:
         if not text:
             raise ApiError(PROVIDER, "transcription vide (audio inaudible ?)")
         return Transcription(text=text, duration=payload.get("duration"), language=language)
+
+    def chat_json(self, system: str, user: str, *, max_tokens: int = 700) -> dict:
+        """Interroge le LLM et impose une réponse JSON.
+
+        Args:
+            system: Consigne système.
+            user: Message utilisateur.
+            max_tokens: Limite de tokens générés (maîtrise du coût et de la latence).
+
+        Returns:
+            L'objet JSON renvoyé par le modèle.
+
+        Raises:
+            ApiError: Si l'appel échoue ou si la réponse n'est pas un JSON valide.
+        """
+        response = request_with_retry(
+            "POST",
+            f"{self.base_url}/chat/completions",
+            provider=PROVIDER,
+            operation="analysis",
+            timeout=self.timeout,
+            max_retries=self.max_retries,
+            recorder=self.recorder,
+            headers=self._headers,
+            json={
+                "model": self.llm_model,
+                "messages": [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                "temperature": 0.3,
+                "max_tokens": max_tokens,
+                "response_format": {"type": "json_object"},
+            },
+        )
+        try:
+            content = response.json()["choices"][0]["message"]["content"]
+            data = json.loads(content)
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise ApiError(PROVIDER, f"réponse LLM illisible: {exc}") from exc
+        if not isinstance(data, dict):
+            raise ApiError(PROVIDER, "réponse LLM inattendue (objet JSON attendu)")
+        return data
