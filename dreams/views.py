@@ -10,6 +10,7 @@ from django.views.decorators.http import require_POST
 
 from .forms import DreamCreateForm, DreamFilterForm
 from .models import Dream
+from .services.transcription import transcribe_dream
 
 # Champs volumineux inutiles dans les listes : non chargés (performance).
 LIGHT_FIELDS = ("transcript", "image_prompt", "summary")
@@ -53,8 +54,8 @@ def dream_list(request: HttpRequest) -> HttpResponse:
 def dream_create(request: HttpRequest) -> HttpResponse:
     """Enregistre un rêve (audio ou texte).
 
-    Le rêve est créé « en attente » : son traitement (transcription, analyse,
-    image) est ajouté par les tickets suivants. L'audio n'est jamais conservé.
+    Un rêve audio est transcrit immédiatement, puis l'audio est oublié : il
+    n'est jamais conservé. L'analyse et l'image viennent ensuite.
 
     Args:
         request: Requête HTTP.
@@ -81,6 +82,8 @@ def dream_create(request: HttpRequest) -> HttpResponse:
                 source=Dream.Source.AUDIO if audio_file else Dream.Source.TEXT,
                 transcript="" if audio_file else form.cleaned_data["text"],
             )
+            if audio_file:
+                transcribe_dream(dream, audio_file.read(), audio_file.name)
             if _wants_json(request):
                 return JsonResponse({"id": dream.pk, "url": dream.get_absolute_url()}, status=201)
             return redirect(dream)

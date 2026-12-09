@@ -28,7 +28,7 @@ markers = ["django_db: tests qui utilisent la base"]
 filterwarnings = ["ignore::DeprecationWarning"]
 
 [tool.coverage.run]
-source = ["accounts", "core"]
+source = ["accounts", "core", "dreams"]
 omit = ["*/migrations/*", "*/admin.py", "*/apps.py"]
 branch = true
 
