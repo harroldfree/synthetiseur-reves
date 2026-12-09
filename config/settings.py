@@ -177,7 +177,12 @@ MAX_AUDIO_MB = env_int("MAX_AUDIO_MB", 10)
 DATA_UPLOAD_MAX_MEMORY_SIZE = (MAX_AUDIO_MB + 1) * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = DATA_UPLOAD_MAX_MEMORY_SIZE
 
-# --- Paramètres métier ------------------------------------------------------
+# --- Paramètres métier et IA ------------------------------------------------
 DREAMS = {
+    "GROQ_API_KEY": os.getenv("GROQ_API_KEY", ""),
+    "GROQ_BASE_URL": os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
+    "GROQ_STT_MODEL": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
+    "HTTP_TIMEOUT": env_int("HTTP_TIMEOUT", 30),
+    "MAX_RETRIES": env_int("MAX_RETRIES", 2),
     "MAX_AUDIO_SECONDS": env_int("MAX_AUDIO_SECONDS", 300),
 }
