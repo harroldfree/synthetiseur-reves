@@ -25,6 +25,12 @@ def no_network():
         yield
 
 
+@pytest.fixture(autouse=True)
+def no_api_key(settings):
+    """Sans clé par défaut : la vraie clé du fichier .env n'est jamais utilisée en test."""
+    settings.DREAMS = {**settings.DREAMS, "GROQ_API_KEY": ""}
+
+
 @pytest.fixture
 def user(db):
     return User.objects.create_user("alice", "alice@example.com", PASSWORD)

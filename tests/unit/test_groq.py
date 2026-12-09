@@ -38,3 +38,26 @@ def test_transcribe_empty_text_raises(mock_request):
     mock_request.return_value = _ok({"text": "  "})
     with pytest.raises(ApiError):
         GroqClient("key").transcribe(b"audio", "reve.webm")
+
+
+@patch("dreams.services.http.requests.request")
+def test_chat_json_parses_content(mock_request):
+    mock_request.return_value = _ok({"choices": [{"message": {"content": '{"title": "Vol"}'}}]})
+    data = GroqClient("key").chat_json("sys", "user")
+    assert data == {"title": "Vol"}
+    body = mock_request.call_args.kwargs["json"]
+    assert body["response_format"] == {"type": "json_object"}
+
+
+@patch("dreams.services.http.requests.request")
+def test_chat_json_invalid_json_raises(mock_request):
+    mock_request.return_value = _ok({"choices": [{"message": {"content": "pas du json"}}]})
+    with pytest.raises(ApiError):
+        GroqClient("key").chat_json("sys", "user")
+
+
+@patch("dreams.services.http.requests.request")
+def test_chat_json_non_object_raises(mock_request):
+    mock_request.return_value = _ok({"choices": [{"message": {"content": "[1, 2]"}}]})
+    with pytest.raises(ApiError):
+        GroqClient("key").chat_json("sys", "user")
