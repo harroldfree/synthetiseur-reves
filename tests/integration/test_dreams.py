@@ -1,6 +1,7 @@
 """Tests de l'enregistrement, de l'historique et de la suppression des rêves."""
 
 from datetime import timedelta
+from unittest.mock import patch
 
 import pytest
 from django.contrib.auth.models import User
@@ -8,6 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from dreams.models import Dream
+from dreams.services.groq import Transcription
 
 from .conftest import PASSWORD
 
@@ -24,6 +26,16 @@ def audio_file():
     return SimpleUploadedFile(
         "reve.webm", b"\x1aE\xdf\xa3" + b"0" * 4000, content_type="audio/webm"
     )
+
+
+@pytest.fixture
+def groq_ok():
+    """Simule une transcription réussie."""
+    with patch(
+        "dreams.services.groq.GroqClient.transcribe",
+        return_value=Transcription("Je volais au-dessus de la mer.", duration=4.2),
+    ) as mock:
+        yield mock
 
 
 @pytest.fixture
@@ -66,7 +78,8 @@ def test_create_text_dream(auth_client, user):
     assert dream.status == Dream.Status.PENDING
 
 
-def test_create_audio_dream_json(auth_client, user, audio_file):
+def test_create_audio_dream_json(auth_client, user, audio_file, groq_ok, settings):
+    settings.DREAMS = {**settings.DREAMS, "GROQ_API_KEY": "test-key"}
     response = auth_client.post(
         "/reves/nouveau/", {"audio": audio_file}, HTTP_ACCEPT="application/json"
     )
@@ -74,11 +87,15 @@ def test_create_audio_dream_json(auth_client, user, audio_file):
     dream = Dream.objects.get(user=user)
     assert response.json() == {"id": dream.pk, "url": f"/reves/{dream.pk}/"}
     assert dream.source == Dream.Source.AUDIO
-    assert dream.transcript == ""
+    assert dream.transcript == "Je volais au-dessus de la mer."
+    assert dream.audio_duration == 4.2
+    assert dream.status == Dream.Status.PENDING
+    assert groq_ok.call_args.args[1] == "reve.webm"
 
 
-def test_audio_is_not_stored(auth_client, user, audio_file, tmp_path, settings):
+def test_audio_is_not_stored(auth_client, user, audio_file, tmp_path, settings, groq_ok):
     settings.MEDIA_ROOT = tmp_path
+    settings.DREAMS = {**settings.DREAMS, "GROQ_API_KEY": "test-key"}
     auth_client.post("/reves/nouveau/", {"audio": audio_file})
     assert not any(tmp_path.iterdir())
     assert not Dream.objects.get(user=user).image

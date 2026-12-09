@@ -1,5 +1,7 @@
 """Fixtures partagées des tests d'intégration Django."""
 
+from unittest.mock import patch
+
 import pytest
 from django.contrib.auth.models import User
 from django.core.cache import cache
@@ -11,6 +13,16 @@ PASSWORD = "S3cret-pass!42"
 def clear_cache():
     """Repart d'un cache vide : les compteurs de connexion ne fuient pas d'un test à l'autre."""
     cache.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_network():
+    """Interdit tout appel réseau réel : les APIs externes sont toujours simulées."""
+    with patch(
+        "dreams.services.http.requests.request",
+        side_effect=AssertionError("appel réseau interdit pendant les tests"),
+    ):
+        yield
 
 
 @pytest.fixture
