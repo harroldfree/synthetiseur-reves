@@ -78,4 +78,4 @@ def test_text_dream_never_calls_groq(auth_client, user):
             "/reves/nouveau/", {"text": "Je marchais seul dans une ville vide la nuit."}
         )
     transcribe.assert_not_called()
-    assert Dream.objects.get(user=user).status == Dream.Status.PENDING
+    assert Dream.objects.get(user=user).status == Dream.Status.DONE

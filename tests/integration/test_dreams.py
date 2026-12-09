@@ -35,7 +35,11 @@ def groq_ok():
         "dreams.services.groq.GroqClient.transcribe",
         return_value=Transcription("Je volais au-dessus de la mer.", duration=4.2),
     ) as mock:
-        yield mock
+        with patch(
+            "dreams.services.groq.GroqClient.chat_json",
+            return_value={"title": "Vol au-dessus de la mer", "emotions": {"joie": 1}},
+        ):
+            yield mock
 
 
 @pytest.fixture
@@ -75,7 +79,9 @@ def test_create_text_dream(auth_client, user):
     assert response.url == f"/reves/{dream.pk}/"
     assert dream.source == Dream.Source.TEXT
     assert dream.transcript == FEAR_TEXT
-    assert dream.status == Dream.Status.PENDING
+    assert dream.status == Dream.Status.DONE
+    assert dream.emotion == "peur"  # sans clé API : classifieur lexical
+    assert dream.analysis_source == "lexique"
 
 
 def test_create_audio_dream_json(auth_client, user, audio_file, groq_ok, settings):
@@ -89,7 +95,9 @@ def test_create_audio_dream_json(auth_client, user, audio_file, groq_ok, setting
     assert dream.source == Dream.Source.AUDIO
     assert dream.transcript == "Je volais au-dessus de la mer."
     assert dream.audio_duration == 4.2
-    assert dream.status == Dream.Status.PENDING
+    assert dream.status == Dream.Status.DONE
+    assert dream.title == "Vol au-dessus de la mer"
+    assert dream.analysis_source == "groq"
     assert groq_ok.call_args.args[1] == "reve.webm"
 
 

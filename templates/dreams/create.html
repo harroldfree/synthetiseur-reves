@@ -4,7 +4,7 @@
 <div class="row justify-content-center">
   <div class="col-lg-8">
     <h1 class="h3">Racontez votre rêve</h1>
-    <p class="text-secondary">Enregistrement de {{ max_seconds }} secondes maximum. L'audio n'est jamais conservé : seul le texte de votre rêve est gardé.</p>
+    <p class="text-secondary">Enregistrement de {{ max_seconds }} secondes maximum. L'analyse prend quelques secondes. L'audio n'est jamais conservé : seul le texte de votre rêve est gardé.</p>
 
     {% if form.errors %}
     <div class="alert alert-danger" role="alert">{% for errs in form.errors.values %}{% for e in errs %}{{ e }} {% endfor %}{% endfor %}</div>
