@@ -3,3 +3,5 @@ dj-database-url>=2.3
 psycopg[binary]>=3.2
 python-dotenv>=1.0
 requests>=2.32
+huggingface_hub>=0.30
+Pillow>=11.0
