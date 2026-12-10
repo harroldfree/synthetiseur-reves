@@ -8,8 +8,10 @@ from dreams.emotions import (
     DEFAULT_EMOTION,
     EMOTION_CHOICES,
     EMOTIONS,
+    VALENCE,
     dominant,
     lexicon_scores,
+    mood_score,
     normalize_emotion,
     normalize_scores,
     strip_accents,
@@ -84,3 +86,16 @@ def test_lexicon_neutral_when_no_keyword():
 
 def test_dominant_empty():
     assert dominant({}) == DEFAULT_EMOTION
+
+
+def test_mood_score_bounds_and_mix():
+    assert mood_score({"joie": 1.0}) == 100
+    assert mood_score({"peur": 1.0}) == -100
+    assert mood_score({"joie": 0.5, "peur": 0.5}) == 0
+    assert mood_score({"serenite": 0.6, "tristesse": 0.4}) == 16
+    assert mood_score({}) == 0
+    assert mood_score(None) == 0
+
+
+def test_every_emotion_has_a_valence():
+    assert set(VALENCE) == set(EMOTIONS)
