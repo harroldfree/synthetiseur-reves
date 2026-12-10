@@ -28,6 +28,7 @@ from .forms import DreamCreateForm, DreamFilterForm
 from .models import Dream
 from .services import events, pipeline
 from .services.cache import stats_key
+from .services.quota import can_create_dream, dreams_today
 
 # Champs volumineux inutiles dans les listes : non chargés (performance).
 LIGHT_FIELDS = ("transcript", "image_prompt", "summary")
@@ -71,10 +72,10 @@ def dream_list(request: HttpRequest) -> HttpResponse:
 
 @login_required
 def dream_create(request: HttpRequest) -> HttpResponse:
-    """Enregistre un rêve (audio ou texte).
+    """Enregistre un rêve (audio ou texte) et lance son traitement en arrière-plan.
 
-    Un rêve audio est transcrit immédiatement, puis l'audio est oublié : il
-    n'est jamais conservé. Le récit est ensuite analysé (titre, émotions).
+    Le quota journalier est vérifié avant tout enregistrement. L'audio n'est
+    jamais conservé : seul le texte transcrit est gardé.
 
     Args:
         request: Requête HTTP.
@@ -82,6 +83,8 @@ def dream_create(request: HttpRequest) -> HttpResponse:
     Returns:
         Le formulaire (GET), une redirection ou du JSON (POST).
     """
+    quota = settings.DREAMS["DAILY_DREAM_QUOTA"]
+    remaining = None if request.user.is_staff else max(quota - dreams_today(request.user), 0)
     # Un envoi audio seul (fetch) a un request.POST vide : on lie toujours le formulaire en POST.
     form = (
         DreamCreateForm(request.POST, request.FILES)
@@ -90,6 +93,12 @@ def dream_create(request: HttpRequest) -> HttpResponse:
     )
 
     if request.method == "POST":
+        if not can_create_dream(request.user):
+            message = f"Quota atteint : {quota} rêves par jour. Revenez demain !"
+            if _wants_json(request):
+                return JsonResponse({"error": message}, status=429)
+            messages.warning(request, message)
+            return redirect("dreams:list")
         if not form.is_valid():
             if _wants_json(request):
                 errors = [e for errs in form.errors.values() for e in errs]
@@ -113,6 +122,7 @@ def dream_create(request: HttpRequest) -> HttpResponse:
         "dreams/create.html",
         {
             "form": form,
+            "remaining": remaining,
             "max_seconds": settings.DREAMS["MAX_AUDIO_SECONDS"],
             "max_mb": settings.MAX_AUDIO_MB,
         },
