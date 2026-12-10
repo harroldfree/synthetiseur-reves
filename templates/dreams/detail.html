@@ -4,18 +4,15 @@
 <a href="{% url 'dreams:list' %}" class="link-secondary small"><i class="bi bi-arrow-left"></i> Historique</a>
 <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mt-2 mb-3">
   <div>
-    <h1 class="h3 mb-1">{{ dream.title|default:"Rêve sans titre" }}</h1>
+    <h1 class="h3 mb-1">{% if dream.title %}{{ dream.title }}{% elif dream.is_processing %}Analyse en cours…{% else %}Rêve sans titre{% endif %}</h1>
     <p class="text-secondary small mb-0">{{ dream.created_at|date:"l j F Y · H:i" }} · {{ dream.get_source_display }}{% if dream.audio_duration %} · {{ dream.audio_duration|floatformat:0 }} s{% endif %}</p>
   </div>
   {% if dream.emotion %}<span class="badge emo-badge fs-6" style="--emo: {{ dream.emotion_meta.color }}">{{ dream.emotion_meta.emoji }} {{ dream.emotion_meta.label }}</span>{% endif %}
 </div>
 
-{% if dream.status == 'failed' %}
-<div class="alert alert-danger" role="alert">Le traitement de ce rêve a échoué.{% if dream.error_message %} {{ dream.error_message }}{% endif %}</div>
-{% elif dream.is_processing %}
-<div class="alert alert-info" role="status"><i class="bi bi-hourglass-split"></i> Votre rêve est enregistré. Statut : <strong>{{ dream.get_status_display }}</strong>.</div>
-{% endif %}
+{% include "dreams/_status.html" %}
 
+{% if not dream.is_processing %}
 <div class="row g-4 mb-3">
   {% if dream.has_image %}
   <div class="col-lg-6">
@@ -47,10 +44,18 @@
 <div class="card card-dream p-3 mb-3"><h2 class="h6 text-dream">Récit</h2><p class="mb-0 transcript">{{ dream.transcript|linebreaksbr }}</p></div>
 {% endif %}
 <div class="d-flex flex-wrap gap-2 align-items-center">
+  {% if dream.status == 'failed' and dream.transcript %}
+  <form method="post" action="{% url 'dreams:retry' dream.pk %}" data-loading="Relance…">
+    {% csrf_token %}
+    <button class="btn btn-dream btn-sm" type="submit"><i class="bi bi-arrow-repeat"></i> Relancer l'analyse</button>
+  </form>
+  {% endif %}
   <form method="post" action="{% url 'dreams:delete' dream.pk %}" onsubmit="return confirm('Supprimer définitivement ce rêve ?');">
     {% csrf_token %}
     <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash"></i> Supprimer</button>
   </form>
   {% if dream.total_ms %}<span class="small text-secondary ms-auto">Traité en {{ dream.total_ms|floatformat:0 }} ms</span>{% endif %}
 </div>
+{% endif %}
 {% endblock %}
+{% block scripts %}{% load static %}{% if dream.is_processing %}<script src="{% static 'js/live-status.js' %}" defer></script>{% endif %}{% endblock %}

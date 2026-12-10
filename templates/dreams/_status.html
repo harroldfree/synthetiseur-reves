@@ -1,0 +1,19 @@
+{# Suivi du traitement : temps réel via SSE (live-status.js), polling lent en secours. #}
+<div id="status" {% if dream.is_processing %}hx-get="{% url 'dreams:status' dream.pk %}" hx-trigger="every 5s" hx-swap="outerHTML" data-events-url="{% url 'dreams:events' dream.pk %}"{% endif %} aria-live="polite">
+  {% if dream.is_processing %}
+  <div class="card card-dream p-4 text-center">
+    <div class="spinner-border text-dream mx-auto mb-3" role="status"><span class="visually-hidden">Traitement en cours</span></div>
+    <p class="mb-2 fw-semibold"><span data-status-label>{{ dream.get_status_display }}</span>…</p>
+    <div class="progress" role="progressbar" aria-label="Avancement" aria-valuenow="{{ dream.progress }}" aria-valuemin="0" aria-valuemax="100" style="height: 8px" data-status-progress>
+      <div class="progress-bar progress-bar-striped progress-bar-animated bg-dream" style="width: {{ dream.progress }}%"></div>
+    </div>
+    <ol class="steps list-unstyled d-flex justify-content-between small text-secondary mt-3 mb-0">
+      <li data-step="25" class="{% if dream.progress >= 25 %}text-light{% endif %}">Transcription</li>
+      <li data-step="55" class="{% if dream.progress >= 55 %}text-light{% endif %}">Émotions</li>
+      <li data-step="80" class="{% if dream.progress >= 80 %}text-light{% endif %}">Image</li>
+    </ol>
+  </div>
+  {% elif dream.status == 'failed' %}
+  <div class="alert alert-danger" role="alert"><i class="bi bi-exclamation-triangle"></i> Le traitement de ce rêve a échoué.{% if dream.error_message %} {{ dream.error_message }}{% endif %}</div>
+  {% endif %}
+</div>

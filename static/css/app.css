@@ -11,6 +11,7 @@ body {
 }
 .glass { background: rgba(11, 9, 32, 0.75); backdrop-filter: blur(10px); border-bottom: 1px solid rgba(255,255,255,.06); }
 .text-dream { color: var(--dream-light) !important; }
+.bg-dream { background-color: var(--dream) !important; }
 .text-gradient { background: linear-gradient(90deg, #c8a2ff, #7fd1ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .btn-dream { background: linear-gradient(135deg, #7b61ff, #a06cd5); color: #fff; border: 0; }
 .btn-dream:hover, .btn-dream:focus-visible { color: #fff; filter: brightness(1.12); }
