@@ -15,7 +15,7 @@
       <img src="{% url 'dreams:image' dream.pk %}" class="card-img-top dream-img" alt="Illustration du rêve « {{ dream.title|default:'sans titre' }} »" loading="lazy" width="400" height="400">
       {% else %}
       <div class="card-img-top placeholder-img d-flex align-items-center justify-content-center" style="--emo: {{ dream.emotion_meta.color }}">
-        <span class="fs-1" aria-hidden="true">{{ dream.emotion_meta.emoji }}</span>
+        {% if dream.is_processing %}<div class="spinner-border" role="status"><span class="visually-hidden">Traitement…</span></div>{% else %}<span class="fs-1" aria-hidden="true">{{ dream.emotion_meta.emoji }}</span>{% endif %}
       </div>
       {% endif %}
       <div class="card-body">

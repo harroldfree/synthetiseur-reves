@@ -47,6 +47,15 @@ def test_chat_json_parses_content(mock_request):
     assert data == {"title": "Vol"}
     body = mock_request.call_args.kwargs["json"]
     assert body["response_format"] == {"type": "json_object"}
+    assert body["reasoning_effort"] == "low"
+    assert body["max_tokens"] == 1500
+
+
+@patch("dreams.services.http.requests.request")
+def test_chat_json_without_reasoning_effort(mock_request):
+    mock_request.return_value = _ok({"choices": [{"message": {"content": "{}"}}]})
+    GroqClient("key", reasoning_effort="").chat_json("sys", "user")
+    assert "reasoning_effort" not in mock_request.call_args.kwargs["json"]
 
 
 @patch("dreams.services.http.requests.request")

@@ -9,8 +9,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.utils import timezone
 
 from dreams.models import Dream
+from dreams.services import pipeline
 from dreams.services.groq import Transcription
-from dreams.services.processing import process_dream
 
 from .conftest import PASSWORD
 
@@ -41,6 +41,12 @@ def groq_ok():
             return_value={"title": "Vol au-dessus de la mer", "emotions": {"joie": 1}},
         ):
             yield mock
+
+
+def process_dream(dream):
+    """Traite le rêve (mode synchrone en test) et recharge son état."""
+    pipeline.process_dream(dream.pk)
+    dream.refresh_from_db()
 
 
 @pytest.fixture
@@ -223,19 +229,136 @@ def test_list_pagination(auth_client, make_dream):
 
 
 def test_detail(auth_client, make_dream):
-    dream = make_dream(title="La forêt", transcript=FEAR_TEXT)
+    dream = make_dream(title="La forêt", transcript=FEAR_TEXT, status=Dream.Status.DONE)
     content = auth_client.get(f"/reves/{dream.pk}/").content.decode()
     assert "La forêt" in content
     assert "monstre dans le noir" in content
-    assert "En attente" in content
+    assert "live-status.js" not in content
 
 
-def test_other_user_cannot_access(client, other_user, make_dream):
-    dream = make_dream()
+def test_detail_while_processing_shows_live_status(auth_client, make_dream):
+    dream = make_dream(transcript=FEAR_TEXT, status=Dream.Status.ANALYZING)
+    content = auth_client.get(f"/reves/{dream.pk}/").content.decode()
+    assert "Analyse en cours…" in content
+    assert "Analyse des émotions" in content
+    assert f'data-events-url="/reves/{dream.pk}/evenements/"' in content
+    assert "live-status.js" in content
+    assert "Supprimer" not in content
+
+
+def test_detail_shows_analysis_and_image(auth_client, make_dream):
+    dream = make_dream(transcript=FEAR_TEXT)
+    process_dream(dream)
+    Dream.objects.filter(pk=dream.pk).update(timings={"analysis_ms": 850})
+    content = auth_client.get(f"/reves/{dream.pk}/").content.decode()
+    assert "Émotions détectées" in content
+    assert f"/reves/{dream.pk}/image/" in content
+    assert "Image générée par le générateur local" in content
+    assert "Traité en 850 ms" in content
+
+
+def test_failed_dream_shows_message_and_retry(auth_client, make_dream):
+    dream = make_dream(
+        transcript=FEAR_TEXT, status=Dream.Status.FAILED, error_message="Service indisponible."
+    )
+    content = auth_client.get(f"/reves/{dream.pk}/").content.decode()
+    assert "Le traitement de ce rêve a échoué. Service indisponible." in content
+    assert f"/reves/{dream.pk}/relancer/" in content
+
+
+def test_failed_audio_dream_has_no_retry(auth_client, user, audio_file):
+    auth_client.post("/reves/nouveau/", {"audio": audio_file})  # pas de clé Groq : échec
+    dream = Dream.objects.get(user=user)
+    assert dream.status == Dream.Status.FAILED
+    content = auth_client.get(f"/reves/{dream.pk}/").content.decode()
+    assert "La transcription a échoué" in content
+    assert "/relancer/" not in content
+
+
+# --- Suivi du traitement --------------------------------------------------------
+def test_status_while_processing_polls(auth_client, make_dream):
+    dream = make_dream(status=Dream.Status.IMAGING)
+    response = auth_client.get(f"/reves/{dream.pk}/statut/")
+    content = response.content.decode()
+    assert 'hx-trigger="every 5s"' in content
+    assert "Création de l" in content
+    assert "HX-Refresh" not in response
+
+
+def test_status_when_finished_reloads_page(auth_client, make_dream):
+    dream = make_dream(status=Dream.Status.DONE)
+    assert auth_client.get(f"/reves/{dream.pk}/statut/")["HX-Refresh"] == "true"
+
+
+def test_events_requires_login(client, db):
+    assert client.get("/reves/1/evenements/").status_code == 401
+
+
+def test_events_stream_for_finished_dream(auth_client, make_dream):
+    dream = make_dream(status=Dream.Status.DONE)
+    response = auth_client.get(f"/reves/{dream.pk}/evenements/")
+    assert response["Content-Type"] == "text/event-stream"
+    assert response["Cache-Control"] == "no-cache"
+    body = b"".join(response).decode()
+    assert '"status": "done"' in body
+    assert '"final": true' in body
+
+
+def test_events_stream_without_redis_sends_current_state(auth_client, make_dream):
+    dream = make_dream(status=Dream.Status.IMAGING)
+    body = b"".join(auth_client.get(f"/reves/{dream.pk}/evenements/")).decode()
+    assert '"status": "imaging"' in body
+    assert '"progress": 80' in body
+
+
+# --- Relance ------------------------------------------------------------------------
+def test_retry_failed_dream(auth_client, make_dream):
+    dream = make_dream(transcript=FEAR_TEXT, status=Dream.Status.FAILED, error_message="x")
+    response = auth_client.post(f"/reves/{dream.pk}/relancer/")
+    assert response.url == f"/reves/{dream.pk}/"
+    dream.refresh_from_db()
+    assert dream.status == Dream.Status.DONE
+    assert dream.error_message == ""
+
+
+def test_retry_replaces_previous_image(auth_client, make_dream, media_root):
+    dream = make_dream(transcript=FEAR_TEXT)
+    process_dream(dream)
+    old_name = dream.image.name
+    Dream.objects.filter(pk=dream.pk).update(status=Dream.Status.FAILED)
+    auth_client.post(f"/reves/{dream.pk}/relancer/")
+    dream.refresh_from_db()
+    assert dream.image.name != old_name
+    assert not (media_root / old_name).exists()
+
+
+def test_retry_without_transcript(auth_client, make_dream):
+    dream = make_dream(status=Dream.Status.FAILED)
+    response = auth_client.post(f"/reves/{dream.pk}/relancer/", follow=True)
+    assert "audio n&#x27;est pas conservé" in response.content.decode()
+    dream.refresh_from_db()
+    assert dream.status == Dream.Status.FAILED
+
+
+def test_retry_requires_post(auth_client, make_dream):
+    dream = make_dream(status=Dream.Status.FAILED)
+    assert auth_client.get(f"/reves/{dream.pk}/relancer/").status_code == 405
+
+
+@pytest.mark.parametrize("suffix", ["", "statut/", "evenements/", "image/"])
+def test_other_user_cannot_access(client, other_user, make_dream, suffix):
+    dream = make_dream(status=Dream.Status.DONE)
     client.force_login(other_user)
-    assert client.get(f"/reves/{dream.pk}/").status_code == 404
+    assert client.get(f"/reves/{dream.pk}/{suffix}").status_code == 404
+
+
+def test_other_user_cannot_modify(client, other_user, make_dream):
+    dream = make_dream(transcript=FEAR_TEXT, status=Dream.Status.FAILED)
+    client.force_login(other_user)
     assert client.post(f"/reves/{dream.pk}/supprimer/").status_code == 404
-    assert Dream.objects.filter(pk=dream.pk).exists()
+    assert client.post(f"/reves/{dream.pk}/relancer/").status_code == 404
+    dream.refresh_from_db()
+    assert dream.status == Dream.Status.FAILED
 
 
 def test_delete(auth_client, make_dream):
