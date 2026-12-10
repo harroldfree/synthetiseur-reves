@@ -79,6 +79,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "core.middleware.RequestLogMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -239,6 +240,28 @@ MAX_AUDIO_MB = env_int("MAX_AUDIO_MB", 10)
 DATA_UPLOAD_MAX_MEMORY_SIZE = (MAX_AUDIO_MB + 1) * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = DATA_UPLOAD_MAX_MEMORY_SIZE
 
+# --- Logs (JSON sur stdout ; LOG_PLAIN=1 pour un format texte en local) -------
+LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "json": {"()": "core.logging.JsonFormatter"},
+        "plain": {"format": "%(asctime)s %(levelname)s %(name)s %(message)s"},
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "plain" if env_bool("LOG_PLAIN", False) else "json",
+        }
+    },
+    "root": {"handlers": ["console"], "level": LOG_LEVEL},
+    "loggers": {
+        "django.server": {"level": "WARNING"},
+        "dreams": {"level": LOG_LEVEL, "propagate": True},
+    },
+}
+
 # --- Paramètres métier et IA ------------------------------------------------
 DREAMS = {
     # "live" : vraies APIs ; "fake" : réponses simulées (tests, démo hors-ligne).
@@ -249,6 +272,8 @@ DREAMS = {
     "PIPELINE_WORKERS": env_int("PIPELINE_WORKERS", 2),
     # Un rêve bloqué plus longtemps que ce délai est marqué en échec (tâche périodique).
     "STUCK_AFTER_MINUTES": env_int("STUCK_AFTER_MINUTES", 10),
+    # Jeton requis pour lire /metrics (Prometheus). Vide : endpoint désactivé.
+    "METRICS_TOKEN": os.getenv("METRICS_TOKEN", ""),
     # Cache des statistiques du tableau de bord (secondes).
     "DASHBOARD_CACHE_SECONDS": env_int("DASHBOARD_CACHE_SECONDS", 600),
     "GROQ_API_KEY": os.getenv("GROQ_API_KEY", ""),
@@ -289,3 +314,14 @@ CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 CELERY_BEAT_SCHEDULE = {
     "cleanup-stuck-dreams": {"task": "dreams.cleanup_stuck_dreams", "schedule": 300.0},
 }
+
+# --- Sentry (optionnel) -----------------------------------------------------
+SENTRY_DSN = os.getenv("SENTRY_DSN", "")
+if SENTRY_DSN:  # pragma: no cover - dépend d'un compte Sentry
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=SENTRY_DSN,
+        traces_sample_rate=float(os.getenv("SENTRY_TRACES_RATE", "0.2")),
+        send_default_pii=False,
+    )

@@ -8,3 +8,4 @@ Pillow>=11.0
 celery[redis]>=5.4
 redis>=5.2
 django-storages[s3]>=1.14
+sentry-sdk[django,celery]>=2.18
