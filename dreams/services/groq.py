@@ -36,7 +36,7 @@ class GroqClient:
         *,
         base_url: str = "https://api.groq.com/openai/v1",
         stt_model: str = "whisper-large-v3-turbo",
-        llm_model: str = "llama-3.3-70b-versatile",
+        llm_model: str = "openai/gpt-oss-120b",
         timeout: float = 30,
         max_retries: int = 2,
         recorder: CallRecorder | None = None,

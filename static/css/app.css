@@ -19,6 +19,7 @@ body {
 .dream-card { transition: transform .15s ease, border-color .15s ease; overflow: hidden; }
 .dream-card:hover, .dream-card:focus-visible { transform: translateY(-3px); border-color: rgba(200,162,255,.5); }
 .placeholder-img { aspect-ratio: 1 / 1; background: radial-gradient(circle at 50% 40%, var(--emo), #120f2e 75%); }
+.dream-img { aspect-ratio: 1 / 1; object-fit: cover; height: auto; }
 .emo-badge { background: color-mix(in srgb, var(--emo) 25%, transparent); border: 1px solid var(--emo); color: #fff; font-weight: 500; }
 .emo-label { width: 7.5rem; }
 .transcript { white-space: pre-line; line-height: 1.7; }

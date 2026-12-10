@@ -1,10 +1,18 @@
-"""Vues : enregistrement, historique, détail et suppression des rêves."""
+"""Vues : enregistrement, historique, détail, image et suppression des rêves."""
+
+import hashlib
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.http import HttpRequest, HttpResponse, JsonResponse
+from django.http import (
+    FileResponse,
+    HttpRequest,
+    HttpResponse,
+    HttpResponseNotModified,
+    JsonResponse,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -114,6 +122,36 @@ def dream_detail(request: HttpRequest, pk: int) -> HttpResponse:
     """
     dream = get_object_or_404(request.user.dreams, pk=pk)
     return render(request, "dreams/detail.html", {"dream": dream})
+
+
+@login_required
+def dream_image(request: HttpRequest, pk: int) -> HttpResponse:
+    """Sert l'image d'un rêve, avec cache navigateur.
+
+    L'image passe par Django pour vérifier que l'utilisateur en est le
+    propriétaire ; l'ETag et le cache navigateur évitent de la retransférer.
+
+    Args:
+        request: Requête HTTP.
+        pk: Identifiant du rêve.
+
+    Returns:
+        L'image, un 304 si elle est déjà en cache, ou 404.
+    """
+    dream = get_object_or_404(request.user.dreams.only("id", "image", "image_mime"), pk=pk)
+    if not dream.image:
+        return HttpResponse(status=404)
+    etag = f'"{hashlib.md5(dream.image.name.encode(), usedforsecurity=False).hexdigest()}"'
+    if request.headers.get("If-None-Match") == etag:
+        return HttpResponseNotModified()
+    try:
+        handle = dream.image.open("rb")
+    except (FileNotFoundError, OSError):
+        return HttpResponse(status=404)
+    response = FileResponse(handle, content_type=dream.image_mime or "image/webp")
+    response["ETag"] = etag
+    response["Cache-Control"] = "private, max-age=604800, immutable"
+    return response
 
 
 @login_required

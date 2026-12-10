@@ -27,8 +27,24 @@ def no_network():
 
 @pytest.fixture(autouse=True)
 def no_api_key(settings):
-    """Sans clé par défaut : la vraie clé du fichier .env n'est jamais utilisée en test."""
-    settings.DREAMS = {**settings.DREAMS, "GROQ_API_KEY": ""}
+    """Sans clé par défaut : les vraies clés du fichier .env ne sont jamais utilisées en test.
+
+    Sans jeton Hugging Face ni Pollinations, l'image est générée localement (petite taille).
+    """
+    settings.DREAMS = {
+        **settings.DREAMS,
+        "GROQ_API_KEY": "",
+        "HF_TOKEN": "",
+        "POLLINATIONS_FALLBACK": False,
+        "IMAGE_SIZE": 128,
+    }
+
+
+@pytest.fixture(autouse=True)
+def media_root(settings, tmp_path):
+    """Les images générées vont dans un dossier temporaire, jamais dans ``media/``."""
+    settings.MEDIA_ROOT = tmp_path / "media"
+    return settings.MEDIA_ROOT
 
 
 @pytest.fixture

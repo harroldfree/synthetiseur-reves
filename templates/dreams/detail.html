@@ -16,11 +16,41 @@
 <div class="alert alert-info" role="status"><i class="bi bi-hourglass-split"></i> Votre rêve est enregistré. Statut : <strong>{{ dream.get_status_display }}</strong>.</div>
 {% endif %}
 
+<div class="row g-4 mb-3">
+  {% if dream.has_image %}
+  <div class="col-lg-6">
+    <figure class="card card-dream overflow-hidden mb-0">
+      <img src="{% url 'dreams:image' dream.pk %}" class="w-100 dream-img" alt="Illustration générée du rêve « {{ dream.title|default:'sans titre' }} »" width="768" height="768">
+      <figcaption class="small text-secondary p-2">Image générée par {{ dream.image_source_label }}</figcaption>
+    </figure>
+  </div>
+  {% endif %}
+  <div class="{% if dream.has_image %}col-lg-6{% else %}col-12{% endif %}">
+    {% if dream.summary %}<div class="card card-dream p-3 mb-3"><h2 class="h6 text-dream">Résumé</h2><p class="mb-0">{{ dream.summary }}</p></div>{% endif %}
+    {% if dream.emotion_scores %}
+    <div class="card card-dream p-3 mb-3">
+      <h2 class="h6 text-dream">Émotions détectées <span class="text-secondary small">({{ dream.analysis_source }})</span></h2>
+      {% for meta, pct in dream.scores_display %}
+      <div class="d-flex align-items-center gap-2 mb-1">
+        <span class="emo-label small">{{ meta.emoji }} {{ meta.label }}</span>
+        <div class="progress flex-fill" role="progressbar" aria-label="{{ meta.label }}" aria-valuenow="{{ pct }}" aria-valuemin="0" aria-valuemax="100" style="height: 10px">
+          <div class="progress-bar" style="width: {{ pct }}%; background: {{ meta.color }}"></div>
+        </div>
+        <span class="small text-secondary" style="width: 3rem">{{ pct }} %</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</div>
 {% if dream.transcript %}
 <div class="card card-dream p-3 mb-3"><h2 class="h6 text-dream">Récit</h2><p class="mb-0 transcript">{{ dream.transcript|linebreaksbr }}</p></div>
 {% endif %}
-<form method="post" action="{% url 'dreams:delete' dream.pk %}" onsubmit="return confirm('Supprimer définitivement ce rêve ?');">
-  {% csrf_token %}
-  <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash"></i> Supprimer</button>
-</form>
+<div class="d-flex flex-wrap gap-2 align-items-center">
+  <form method="post" action="{% url 'dreams:delete' dream.pk %}" onsubmit="return confirm('Supprimer définitivement ce rêve ?');">
+    {% csrf_token %}
+    <button class="btn btn-outline-danger btn-sm" type="submit"><i class="bi bi-trash"></i> Supprimer</button>
+  </form>
+  {% if dream.total_ms %}<span class="small text-secondary ms-auto">Traité en {{ dream.total_ms|floatformat:0 }} ms</span>{% endif %}
+</div>
 {% endblock %}

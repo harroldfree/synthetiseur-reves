@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from dreams.models import Dream
 from dreams.services.groq import Transcription
+from dreams.services.processing import process_dream
 
 from .conftest import PASSWORD
 
@@ -101,12 +102,56 @@ def test_create_audio_dream_json(auth_client, user, audio_file, groq_ok, setting
     assert groq_ok.call_args.args[1] == "reve.webm"
 
 
-def test_audio_is_not_stored(auth_client, user, audio_file, tmp_path, settings, groq_ok):
-    settings.MEDIA_ROOT = tmp_path
+def test_audio_is_not_stored(auth_client, user, audio_file, media_root, settings, groq_ok):
     settings.DREAMS = {**settings.DREAMS, "GROQ_API_KEY": "test-key"}
     auth_client.post("/reves/nouveau/", {"audio": audio_file})
-    assert not any(tmp_path.iterdir())
-    assert not Dream.objects.get(user=user).image
+    dream = Dream.objects.get(user=user)
+    stored = [path for path in media_root.rglob("*") if path.is_file()]
+    assert stored == [media_root / dream.image.name]  # seule l'image générée est conservée
+    assert dream.image.name.endswith(".webp")
+
+
+def test_image_served_with_cache(auth_client, user):
+    dream = Dream.objects.create(user=user, transcript="Je volais au-dessus de la mer.")
+    process_dream(dream)
+    response = auth_client.get(f"/reves/{dream.pk}/image/")
+    assert response.status_code == 200
+    assert response["Content-Type"] == "image/webp"
+    assert "private" in response["Cache-Control"]
+    cached = auth_client.get(f"/reves/{dream.pk}/image/", HTTP_IF_NONE_MATCH=response["ETag"])
+    assert cached.status_code == 304
+
+
+def test_image_missing_returns_404(auth_client, user):
+    dream = Dream.objects.create(user=user)
+    assert auth_client.get(f"/reves/{dream.pk}/image/").status_code == 404
+
+
+def test_image_file_gone_returns_404(auth_client, user, media_root):
+    dream = Dream.objects.create(user=user, transcript="Je volais au-dessus de la mer.")
+    process_dream(dream)
+    (media_root / dream.image.name).unlink()
+    assert auth_client.get(f"/reves/{dream.pk}/image/").status_code == 404
+
+
+def test_image_of_other_user_is_hidden(client, user):
+    dream = Dream.objects.create(user=user, transcript="Je volais au-dessus de la mer.")
+    process_dream(dream)
+    other = User.objects.create_user("bob", "bob@example.com", PASSWORD)
+    client.force_login(other)
+    assert client.get(f"/reves/{dream.pk}/image/").status_code == 404
+
+
+def test_image_requires_login(client, user):
+    dream = Dream.objects.create(user=user)
+    assert client.get(f"/reves/{dream.pk}/image/").status_code == 302
+
+
+def test_list_shows_image_thumbnail(auth_client, user):
+    dream = Dream.objects.create(user=user, transcript="Je volais au-dessus de la mer.")
+    process_dream(dream)
+    content = auth_client.get("/reves/").content.decode()
+    assert f"/reves/{dream.pk}/image/" in content
 
 
 def test_create_rejects_short_text(auth_client):

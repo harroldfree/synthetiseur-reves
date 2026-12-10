@@ -170,6 +170,10 @@ USE_TZ = True
 # --- Fichiers statiques -----------------------------------------------------
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
+
+# Images générées des rêves (servies par une vue qui vérifie le propriétaire).
+MEDIA_URL = "media/"
+MEDIA_ROOT = BASE_DIR / "media"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
 # Uploads audio : limite stricte pour protéger la mémoire du serveur.
@@ -182,8 +186,14 @@ DREAMS = {
     "GROQ_API_KEY": os.getenv("GROQ_API_KEY", ""),
     "GROQ_BASE_URL": os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
     "GROQ_STT_MODEL": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
-    "GROQ_LLM_MODEL": os.getenv("GROQ_LLM_MODEL", "llama-3.3-70b-versatile"),
+    "GROQ_LLM_MODEL": os.getenv("GROQ_LLM_MODEL", "openai/gpt-oss-120b"),
+    "HF_TOKEN": os.getenv("HF_TOKEN", ""),
+    "HF_IMAGE_MODEL": os.getenv("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell"),
+    "HF_PROVIDER": os.getenv("HF_PROVIDER", "auto"),
+    "POLLINATIONS_FALLBACK": env_bool("POLLINATIONS_FALLBACK", True),
     "HTTP_TIMEOUT": env_int("HTTP_TIMEOUT", 30),
+    "IMAGE_TIMEOUT": env_int("IMAGE_TIMEOUT", 60),
+    "IMAGE_SIZE": env_int("IMAGE_SIZE", 768),
     "MAX_RETRIES": env_int("MAX_RETRIES", 2),
     "MAX_AUDIO_SECONDS": env_int("MAX_AUDIO_SECONDS", 300),
 }
