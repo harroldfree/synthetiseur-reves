@@ -37,7 +37,10 @@ def no_api_key(settings):
         "HF_TOKEN": "",
         "POLLINATIONS_FALLBACK": False,
         "IMAGE_SIZE": 128,
+        "AI_MODE": "live",
+        "PIPELINE_MODE": "sync",  # traitement dans la requête : résultat vérifiable aussitôt
     }
+    settings.REDIS_URL = ""
 
 
 @pytest.fixture(autouse=True)
