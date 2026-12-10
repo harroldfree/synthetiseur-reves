@@ -249,6 +249,8 @@ DREAMS = {
     "PIPELINE_WORKERS": env_int("PIPELINE_WORKERS", 2),
     # Un rêve bloqué plus longtemps que ce délai est marqué en échec (tâche périodique).
     "STUCK_AFTER_MINUTES": env_int("STUCK_AFTER_MINUTES", 10),
+    # Cache des statistiques du tableau de bord (secondes).
+    "DASHBOARD_CACHE_SECONDS": env_int("DASHBOARD_CACHE_SECONDS", 600),
     "GROQ_API_KEY": os.getenv("GROQ_API_KEY", ""),
     "GROQ_BASE_URL": os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
     "GROQ_STT_MODEL": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
