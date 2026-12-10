@@ -160,5 +160,9 @@ def analyze(text: str, groq_client=None) -> DreamAnalysis:
             data = groq_client.chat_json(SYSTEM_PROMPT, text[:MAX_INPUT_CHARS])
             return parse_llm_output(data, text)
         except ApiError as exc:
-            logger.warning("analysis_fallback", extra={"event": "fallback", "error": str(exc)})
+            logger.warning(
+                "analysis_fallback : LLM indisponible (%s), classifieur lexical utilisé",
+                exc,
+                extra={"event": "fallback", "error": str(exc)},
+            )
     return lexicon_analysis(text)

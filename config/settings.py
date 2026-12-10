@@ -182,7 +182,7 @@ DREAMS = {
     "GROQ_API_KEY": os.getenv("GROQ_API_KEY", ""),
     "GROQ_BASE_URL": os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
     "GROQ_STT_MODEL": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
-    "GROQ_LLM_MODEL": os.getenv("GROQ_LLM_MODEL", "llama-3.3-70b-versatile"),
+    "GROQ_LLM_MODEL": os.getenv("GROQ_LLM_MODEL", "openai/gpt-oss-120b"),
     "HTTP_TIMEOUT": env_int("HTTP_TIMEOUT", 30),
     "MAX_RETRIES": env_int("MAX_RETRIES", 2),
     "MAX_AUDIO_SECONDS": env_int("MAX_AUDIO_SECONDS", 300),
