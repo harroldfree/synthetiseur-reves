@@ -235,7 +235,9 @@ def dream_delete(request: HttpRequest, pk: int) -> HttpResponse:
     Returns:
         Une redirection vers l'historique.
     """
-    dream = get_object_or_404(request.user.dreams.only("id"), pk=pk)
+    # Chargement complet : le signal post_delete lit user_id et image après la suppression ;
+    # un champ différé (.only) serait relu en base, où la ligne n'existe plus (erreur 500).
+    dream = get_object_or_404(request.user.dreams, pk=pk)
     dream.delete()
     messages.success(request, "Rêve supprimé.")
     return redirect("dreams:list")
