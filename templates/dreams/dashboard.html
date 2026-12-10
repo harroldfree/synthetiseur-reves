@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord · Synthétiseur de rêves{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Tableau de bord</h1>
+{% include "dreams/_filters.html" %}
+{% if total %}
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3"><div class="card card-dream kpi p-3"><span class="text-secondary small">Rêves analysés</span><span class="kpi-value">{{ total }}</span></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-dream kpi p-3"><span class="text-secondary small">Émotion dominante</span><span class="kpi-value">{{ dominant.emoji }} {{ dominant.label }}</span></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-dream kpi p-3"><span class="text-secondary small">Rêves par semaine</span><span class="kpi-value">{{ per_week }}</span></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-dream kpi p-3"><span class="text-secondary small">Émotions différentes</span><span class="kpi-value">{{ distinct }}</span></div></div>
+</div>
+<div class="row g-4">
+  <div class="col-lg-5"><div class="card card-dream p-3 h-100"><h2 class="h6">Répartition des émotions</h2><canvas id="donut" role="img" aria-label="Répartition des rêves par émotion dominante"></canvas></div></div>
+  <div class="col-lg-7"><div class="card card-dream p-3 h-100">
+    <h2 class="h6 mb-1">Météo émotionnelle</h2>
+    <p class="small text-secondary mb-2">Tonalité de chaque rêve, de −100 (pénible : peur, tristesse, colère) à +100 (agréable : joie, sérénité). La ligne suit la moyenne des 3 derniers rêves.</p>
+    <canvas id="mood" role="img" aria-label="Tonalité de chaque rêve dans le temps, avec sa tendance"></canvas>
+  </div></div>
+  <div class="col-lg-6"><div class="card card-dream p-3 h-100"><h2 class="h6">Intensité moyenne des émotions (%)</h2><canvas id="radar" role="img" aria-label="Intensité moyenne de chaque émotion"></canvas></div></div>
+  <div class="col-lg-6"><div class="card card-dream p-3 h-100"><h2 class="h6">Fréquence par jour de la semaine</h2><canvas id="weekday" role="img" aria-label="Nombre de rêves par jour de la semaine"></canvas></div></div>
+</div>
+{{ chart|json_script:"chart-data" }}
+{% else %}
+<div class="text-center py-5 text-secondary">
+  <div class="display-4" aria-hidden="true">📊</div>
+  <p class="mt-3">Pas encore de données pour cette période.</p>
+  <a class="btn btn-dream" href="{% url 'dreams:create' %}">Enregistrer un rêve</a>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}{% load static %}
+{% if total %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<script src="{% static 'js/dashboard.js' %}" defer></script>
+{% endif %}
+{% endblock %}

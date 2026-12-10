@@ -317,3 +317,34 @@ def dominant(scores: dict[str, float]) -> str:
     if not scores:
         return DEFAULT_EMOTION
     return max(scores.items(), key=lambda item: item[1])[0]
+
+
+# Tonalité de chaque émotion, de -1 (pénible) à +1 (agréable) : sert à la « météo émotionnelle ».
+VALENCE: dict[str, float] = {
+    "joie": 1.0,
+    "serenite": 0.8,
+    "surprise": 0.2,
+    "neutre": 0.0,
+    "confusion": -0.4,
+    "tristesse": -0.8,
+    "peur": -1.0,
+    "colere": -1.0,
+}
+
+
+def mood_score(scores: dict[str, float] | None) -> int:
+    """Calcule la tonalité d'un rêve, de -100 (pénible) à +100 (agréable).
+
+    C'est la moyenne des tonalités des émotions, pondérée par leurs scores.
+
+    Args:
+        scores: Scores des émotions (somme proche de 1).
+
+    Returns:
+        Le score de tonalité arrondi.
+    """
+    if not scores:
+        return 0
+    total = sum(scores.values()) or 1.0
+    value = sum(VALENCE.get(code, 0.0) * score for code, score in scores.items()) / total
+    return round(max(-1.0, min(1.0, value)) * 100)

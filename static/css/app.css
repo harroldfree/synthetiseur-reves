@@ -37,3 +37,5 @@ body {
 @keyframes float { 50% { transform: translateY(-10px); } }
 details > summary { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+.kpi { display: flex; flex-direction: column; gap: .25rem; }
+.kpi-value { font-size: 1.5rem; font-weight: 700; }

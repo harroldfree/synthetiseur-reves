@@ -1,11 +1,15 @@
-"""Vues : enregistrement, historique, détail, suivi en direct, image, relance, suppression."""
+"""Vues : enregistrement, historique, détail, suivi en direct, image, relance, tableau de bord."""
 
 import hashlib
+import statistics
+from collections import Counter, defaultdict
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.core.paginator import Paginator
+from django.db.models import Count
 from django.http import (
     FileResponse,
     Http404,
@@ -16,14 +20,19 @@ from django.http import (
     StreamingHttpResponse,
 )
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
+from .emotions import EMOTIONS, mood_score
 from .forms import DreamCreateForm, DreamFilterForm
 from .models import Dream
 from .services import events, pipeline
+from .services.cache import stats_key
 
 # Champs volumineux inutiles dans les listes : non chargés (performance).
 LIGHT_FIELDS = ("transcript", "image_prompt", "summary")
+# Nombre maximal de rêves affichés sur la courbe de météo émotionnelle.
+MOOD_POINTS = 60
 
 
 def _wants_json(request: HttpRequest) -> bool:
@@ -253,3 +262,105 @@ def dream_retry(request: HttpRequest, pk: int) -> HttpResponse:
     dream.save(update_fields=["status", "error_message", "updated_at"])
     pipeline.submit(dream)
     return redirect(dream)
+
+
+def compute_dashboard(queryset) -> dict:
+    """Calcule les statistiques du tableau de bord.
+
+    Args:
+        queryset: Rêves terminés et déjà filtrés.
+
+    Returns:
+        Un dictionnaire de KPIs et de séries prêtes pour Chart.js.
+    """
+    queryset = queryset.order_by()  # supprime l'ordre par défaut qui fausserait le GROUP BY
+    total = queryset.count()
+    by_emotion = dict(
+        queryset.values_list("emotion").annotate(n=Count("id")).values_list("emotion", "n")
+    )
+    ordered = sorted(by_emotion.items(), key=lambda item: item[1], reverse=True)
+    dominant_code = ordered[0][0] if ordered else None
+
+    intensity: dict[str, list[float]] = defaultdict(list)
+    weekday = Counter()
+    weeks = set()
+    mood = []
+    for created_at, emotion, scores, title in queryset.order_by("created_at").values_list(
+        "created_at", "emotion", "emotion_scores", "title"
+    ):
+        local = timezone.localtime(created_at)
+        weekday[local.weekday()] += 1
+        weeks.add(local.isocalendar()[:2])
+        for code in EMOTIONS:
+            intensity[code].append(float((scores or {}).get(code, 0)))
+        meta = EMOTIONS.get(emotion) or EMOTIONS["neutre"]
+        mood.append(
+            {
+                "date": local.date().isoformat(),
+                "score": mood_score(scores),
+                "title": title or "Rêve sans titre",
+                "emotion": f"{meta.emoji} {meta.label}",
+                "color": meta.color,
+            }
+        )
+    mood = mood[-MOOD_POINTS:]
+    window = 3
+    trend = [
+        round(statistics.fmean(p["score"] for p in mood[max(0, i - window + 1) : i + 1]))
+        for i in range(len(mood))
+    ]
+
+    emotions_present = [code for code, _ in ordered]
+    return {
+        "total": total,
+        "dominant": EMOTIONS.get(dominant_code) if dominant_code else None,
+        "per_week": round(total / max(len(weeks), 1), 1),
+        "distinct": len(by_emotion),
+        "chart": {
+            "donut": {
+                "labels": [EMOTIONS[c].label for c in emotions_present],
+                "values": [by_emotion[c] for c in emotions_present],
+                "colors": [EMOTIONS[c].color for c in emotions_present],
+            },
+            "mood": {"points": mood, "trend": trend},
+            "radar": {
+                "labels": [m.label for c, m in EMOTIONS.items() if c != "neutre"],
+                "values": [
+                    round(statistics.fmean(intensity[c]) * 100, 1) if intensity[c] else 0
+                    for c in EMOTIONS
+                    if c != "neutre"
+                ],
+            },
+            "weekday": {
+                "labels": ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"],
+                "values": [weekday[i] for i in range(7)],
+            },
+        },
+    }
+
+
+@login_required
+def dashboard(request: HttpRequest) -> HttpResponse:
+    """Tableau de bord : fréquences, émotions dominantes, évolution.
+
+    Les statistiques sont mises en cache par utilisateur et par filtre, et
+    invalidées automatiquement dès qu'un rêve est ajouté, terminé ou supprimé.
+
+    Args:
+        request: Requête HTTP.
+
+    Returns:
+        La page du tableau de bord.
+    """
+    form = DreamFilterForm(request.GET or None)
+    key = stats_key(request.user.pk, request.GET.urlencode())
+    stats = cache.get(key)
+    if stats is None:
+        queryset = form.filter(
+            request.user.dreams.filter(status=Dream.Status.DONE).defer(*LIGHT_FIELDS)
+        )
+        stats = compute_dashboard(queryset)
+        stats["dominant"] = stats["dominant"].code if stats["dominant"] else None
+        cache.set(key, stats, settings.DREAMS["DASHBOARD_CACHE_SECONDS"])
+    context = {**stats, "dominant": EMOTIONS.get(stats["dominant"]) if stats["dominant"] else None}
+    return render(request, "dreams/dashboard.html", {"form": form, **context})
