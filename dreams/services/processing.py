@@ -1,4 +1,4 @@
-"""Traitement d'un rêve à l'envoi : transcription (audio) puis analyse.
+"""Traitement d'un rêve à l'envoi : transcription (audio), analyse, puis image.
 
 L'appel est direct pour l'instant ; il passera en arrière-plan avec le pipeline.
 """
@@ -6,7 +6,11 @@ L'appel est direct pour l'instant ; il passera en arrière-plan avec le pipeline
 import logging
 import time
 
+from django.conf import settings
+from django.core.files.base import ContentFile
+
 from ..models import Dream
+from . import images
 from .analysis import analyze
 from .http import ApiError
 from .transcription import groq_client, transcribe_dream
@@ -36,7 +40,7 @@ def analyze_dream(dream: Dream) -> Dream:
         dream: Rêve dont la transcription est disponible.
 
     Returns:
-        Le rêve mis à jour (statut « terminé »).
+        Le rêve mis à jour (titre, résumé, émotions et prompt d'image).
     """
     dream.status = Dream.Status.ANALYZING
     dream.save(update_fields=["status", "updated_at"])
@@ -54,6 +58,43 @@ def analyze_dream(dream: Dream) -> Dream:
     dream.analysis_source = result.source
     dream.image_prompt = result.image_prompt
     dream.timings = {**(dream.timings or {}), "analysis_ms": _elapsed_ms(start)}
+    dream.save()
+    return dream
+
+
+def illustrate_dream(dream: Dream) -> Dream:
+    """Génère l'image du rêve et termine son traitement.
+
+    La cascade FLUX.1-schnell → Pollinations → image locale garantit qu'une
+    image est toujours produite : cette étape ne fait jamais échouer le rêve.
+
+    Args:
+        dream: Rêve analysé (prompt d'image et émotion renseignés).
+
+    Returns:
+        Le rêve mis à jour (statut « terminé »).
+    """
+    dream.status = Dream.Status.IMAGING
+    dream.save(update_fields=["status", "updated_at"])
+    cfg = settings.DREAMS
+    start = time.perf_counter()
+    image = images.generate(
+        dream.image_prompt,
+        dream.emotion,
+        seed=dream.pk,
+        hf_token=cfg["HF_TOKEN"],
+        hf_model=cfg["HF_IMAGE_MODEL"],
+        hf_provider=cfg["HF_PROVIDER"],
+        use_pollinations=cfg["POLLINATIONS_FALLBACK"],
+        timeout=cfg["IMAGE_TIMEOUT"],
+        max_size=cfg["IMAGE_SIZE"],
+    )
+    if dream.image:
+        dream.image.delete(save=False)  # nouvelle génération : l'ancienne image est remplacée
+    dream.image.save("reve.webp", ContentFile(image.data), save=False)
+    dream.image_mime = image.mime
+    dream.image_source = image.source
+    dream.timings = {**(dream.timings or {}), "image_ms": _elapsed_ms(start)}
     dream.status = Dream.Status.DONE
     dream.save()
     return dream
@@ -76,4 +117,5 @@ def process_dream(dream: Dream, audio: bytes | None = None, filename: str = "") 
         if dream.status == Dream.Status.FAILED:
             return dream
         dream.timings = {**(dream.timings or {}), "transcription_ms": _elapsed_ms(start)}
-    return analyze_dream(dream)
+    analyze_dream(dream)
+    return illustrate_dream(dream)

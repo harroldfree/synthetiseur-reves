@@ -8,6 +8,12 @@ from django.urls import reverse
 
 from .emotions import DEFAULT_EMOTION, EMOTION_CHOICES, EMOTIONS
 
+IMAGE_SOURCE_LABELS = {
+    "huggingface": "FLUX.1-schnell (Hugging Face)",
+    "pollinations": "Pollinations",
+    "local": "le générateur local (secours)",
+}
+
 
 def dream_image_path(instance: "Dream", filename: str) -> str:
     """Chemin de stockage d'une image : non devinable, rangé par utilisateur.
@@ -105,6 +111,11 @@ class Dream(models.Model):
     def has_image(self) -> bool:
         """Indique si une image est disponible."""
         return bool(self.image_mime)
+
+    @property
+    def image_source_label(self) -> str:
+        """Nom lisible du générateur de l'image (affiché sous l'image)."""
+        return IMAGE_SOURCE_LABELS.get(self.image_source, "IA")
 
     @property
     def emotion_meta(self):
