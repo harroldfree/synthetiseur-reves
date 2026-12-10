@@ -4,7 +4,7 @@ from django.apps import AppConfig
 
 
 class CoreConfig(AppConfig):
-    """Application transverse : accueil et pages d'erreur."""
+    """Application transverse : accueil, santé, logs, middleware."""
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "core"

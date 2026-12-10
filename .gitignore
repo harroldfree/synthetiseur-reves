@@ -13,3 +13,5 @@ htmlcov/
 .ruff_cache/
 *.log
 .DS_Store
+# Jeton lu par Prometheus (même valeur que METRICS_TOKEN)
+monitoring/metrics_token
