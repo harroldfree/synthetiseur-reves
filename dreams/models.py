@@ -153,3 +153,36 @@ class Dream(models.Model):
             )
             if code in EMOTIONS
         ]
+
+
+class ApiCall(models.Model):
+    """Journal des appels aux APIs externes (monitoring, quota, budget)."""
+
+    created_at = models.DateTimeField("date", auto_now_add=True, db_index=True)
+    provider = models.CharField("fournisseur", max_length=30)
+    operation = models.CharField("opération", max_length=30)
+    success = models.BooleanField("réussi", default=True)
+    status_code = models.PositiveSmallIntegerField("code HTTP", null=True, blank=True)
+    latency_ms = models.PositiveIntegerField("latence (ms)", default=0)
+    attempts = models.PositiveSmallIntegerField("tentatives", default=1)
+    cost_eur = models.DecimalField("coût estimé (€)", max_digits=8, decimal_places=5, default=0)
+    error = models.CharField("erreur", max_length=300, blank=True)
+    dream = models.ForeignKey(
+        Dream,
+        verbose_name="rêve",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="api_calls",
+    )
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "appel API"
+        verbose_name_plural = "appels API"
+        indexes = [models.Index(fields=["provider", "created_at"], name="apicall_provider_idx")]
+
+    def __str__(self) -> str:
+        """Représentation lisible."""
+        state = "ok" if self.success else "échec"
+        return f"{self.provider}/{self.operation} {state} ({self.latency_ms} ms)"

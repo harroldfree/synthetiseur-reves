@@ -15,11 +15,12 @@ from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
 from django.db import close_old_connections
 
-from ..models import Dream
+from ..models import ApiCall, Dream
 from . import events, images
 from .analysis import analyze
 from .groq import GroqClient, Transcription
-from .http import ApiError, QuotaExceededError
+from .http import ApiError, CallRecord, QuotaExceededError
+from .quota import estimate_cost, paid_apis_allowed
 
 logger = logging.getLogger("dreams.pipeline")
 
@@ -45,8 +46,42 @@ def get_executor() -> ThreadPoolExecutor:
     return _executor
 
 
-def build_groq_client() -> GroqClient | None:
+def make_recorder(dream_id: int):
+    """Construit le callback qui persiste chaque appel API.
+
+    Args:
+        dream_id: Rêve auquel rattacher les appels.
+
+    Returns:
+        Un callable acceptant un ``CallRecord`` et une durée audio optionnelle.
+    """
+    audio_seconds: dict[str, float | None] = {"value": None}
+
+    def record(rec: CallRecord) -> None:
+        try:
+            ApiCall.objects.create(
+                provider=rec.provider,
+                operation=rec.operation,
+                success=rec.success,
+                status_code=rec.status_code,
+                latency_ms=rec.latency_ms,
+                attempts=rec.attempts,
+                error=rec.error[:300],
+                cost_eur=estimate_cost(rec, audio_seconds["value"]),
+                dream_id=dream_id,
+            )
+        except Exception:  # noqa: BLE001 - le monitoring ne doit jamais casser le pipeline
+            logger.exception("api_call_record_failed")
+
+    record.audio_seconds = audio_seconds  # type: ignore[attr-defined]
+    return record
+
+
+def build_groq_client(recorder=None) -> GroqClient | None:
     """Instancie le client Groq si la configuration le permet.
+
+    Args:
+        recorder: Callback de monitoring (``None`` : appels non journalisés).
 
     Returns:
         Le client, ou ``None`` si la clé est absente.
@@ -62,6 +97,7 @@ def build_groq_client() -> GroqClient | None:
         reasoning_effort=cfg["GROQ_REASONING_EFFORT"],
         timeout=cfg["HTTP_TIMEOUT"],
         max_retries=cfg["MAX_RETRIES"],
+        recorder=recorder,
     )
 
 
@@ -126,7 +162,8 @@ def process_dream(dream_id: int, audio: bytes | None = None, filename: str = "re
 
     cfg = settings.DREAMS
     fake = cfg["AI_MODE"] == "fake"
-    groq = None if fake else build_groq_client()
+    recorder = make_recorder(dream_id)
+    groq = None if fake else build_groq_client(recorder)
     timings: dict[str, int] = {}
     dream.error_message = ""
 
@@ -140,6 +177,7 @@ def process_dream(dream_id: int, audio: bytes | None = None, filename: str = "re
                 raise ApiError("groq", "GROQ_API_KEY manquante : transcription impossible")
             else:
                 result = groq.transcribe(audio, filename)
+            recorder.audio_seconds["value"] = result.duration
             dream.transcript = result.text
             dream.audio_duration = result.duration
             timings["transcription_ms"] = _elapsed_ms(start)
@@ -164,9 +202,11 @@ def process_dream(dream_id: int, audio: bytes | None = None, filename: str = "re
             hf_token="" if fake else cfg["HF_TOKEN"],
             hf_model=cfg["HF_IMAGE_MODEL"],
             hf_provider=cfg["HF_PROVIDER"],
+            use_paid=paid_apis_allowed(),
             use_pollinations=cfg["POLLINATIONS_FALLBACK"] and not fake,
             timeout=cfg["IMAGE_TIMEOUT"],
             max_size=cfg["IMAGE_SIZE"],
+            recorder=recorder,
         )
         if dream.image:
             dream.image.delete(save=False)  # relance : on remplace l'ancienne image

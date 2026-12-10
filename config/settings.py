@@ -266,6 +266,11 @@ DREAMS = {
     "IMAGE_SIZE": env_int("IMAGE_SIZE", 768),
     "MAX_RETRIES": env_int("MAX_RETRIES", 2),
     "MAX_AUDIO_SECONDS": env_int("MAX_AUDIO_SECONDS", 300),
+    # Quota de rêves par utilisateur et par jour (le personnel n'est pas limité).
+    "DAILY_DREAM_QUOTA": env_int("DAILY_DREAM_QUOTA", 10),
+    # Budget mensuel des APIs payantes ; au-delà de 90 %, on bascule sur les solutions gratuites.
+    "MONTHLY_BUDGET_EUR": env_int("MONTHLY_BUDGET_EUR", 20),
+    "BUDGET_GUARD_RATIO": 0.9,
 }
 
 # --- Celery -----------------------------------------------------------------
