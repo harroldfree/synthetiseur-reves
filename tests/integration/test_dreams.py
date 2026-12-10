@@ -369,6 +369,19 @@ def test_delete(auth_client, make_dream):
     assert not Dream.objects.filter(pk=dream.pk).exists()
 
 
+def test_delete_processed_dream_removes_image(auth_client, make_dream, media_root, user):
+    """Non-régression SR-22 : suppression d'un rêve complet (image + signal de nettoyage)."""
+    dream = make_dream(transcript=FEAR_TEXT)
+    process_dream(dream)
+    image_path = media_root / dream.image.name
+    assert image_path.exists()
+    response = auth_client.post(f"/reves/{dream.pk}/supprimer/", follow=True)
+    assert response.redirect_chain == [("/reves/", 302)]
+    assert "Rêve supprimé." in response.content.decode()
+    assert not Dream.objects.filter(pk=dream.pk).exists()
+    assert not image_path.exists()
+
+
 def test_delete_requires_post(auth_client, make_dream):
     dream = make_dream()
     assert auth_client.get(f"/reves/{dream.pk}/supprimer/").status_code == 405
