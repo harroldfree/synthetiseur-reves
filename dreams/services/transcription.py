@@ -33,6 +33,7 @@ def groq_client() -> GroqClient:
         base_url=conf["GROQ_BASE_URL"],
         stt_model=conf["GROQ_STT_MODEL"],
         llm_model=conf["GROQ_LLM_MODEL"],
+        reasoning_effort=conf["GROQ_REASONING_EFFORT"],
         timeout=conf["HTTP_TIMEOUT"],
         max_retries=conf["MAX_RETRIES"],
     )

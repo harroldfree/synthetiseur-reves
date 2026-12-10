@@ -187,6 +187,8 @@ DREAMS = {
     "GROQ_BASE_URL": os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
     "GROQ_STT_MODEL": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
     "GROQ_LLM_MODEL": os.getenv("GROQ_LLM_MODEL", "openai/gpt-oss-120b"),
+    # Effort de réflexion du LLM (low/medium/high) ; vide si le modèle ne raisonne pas.
+    "GROQ_REASONING_EFFORT": os.getenv("GROQ_REASONING_EFFORT", "low"),
     "HF_TOKEN": os.getenv("HF_TOKEN", ""),
     "HF_IMAGE_MODEL": os.getenv("HF_IMAGE_MODEL", "black-forest-labs/FLUX.1-schnell"),
     "HF_PROVIDER": os.getenv("HF_PROVIDER", "auto"),
