@@ -35,7 +35,7 @@ EMOTIONS: dict[str, EmotionMeta] = {
             "joie",
             "Joie",
             "😊",
-            "#f5b700",
+            "#ffc233",
             (
                 "joie",
                 "heureux",
@@ -57,7 +57,7 @@ EMOTIONS: dict[str, EmotionMeta] = {
             "serenite",
             "Sérénité",
             "🌙",
-            "#4cc9a6",
+            "#2ec4b6",
             (
                 "calme",
                 "paisible",
@@ -81,7 +81,7 @@ EMOTIONS: dict[str, EmotionMeta] = {
             "surprise",
             "Surprise",
             "✨",
-            "#a06cd5",
+            "#ff8a3d",
             (
                 "soudain",
                 "surpris",
@@ -100,7 +100,7 @@ EMOTIONS: dict[str, EmotionMeta] = {
             "peur",
             "Peur",
             "😨",
-            "#7b2cbf",
+            "#9b5de5",
             (
                 "peur",
                 "poursuivi",
@@ -127,7 +127,7 @@ EMOTIONS: dict[str, EmotionMeta] = {
             "tristesse",
             "Tristesse",
             "😢",
-            "#4361ee",
+            "#3a86ff",
             (
                 "triste",
                 "pleure",
@@ -149,7 +149,7 @@ EMOTIONS: dict[str, EmotionMeta] = {
             "colere",
             "Colère",
             "😠",
-            "#e63946",
+            "#ef233c",
             (
                 "colere",
                 "furieux",
@@ -169,7 +169,7 @@ EMOTIONS: dict[str, EmotionMeta] = {
             "confusion",
             "Confusion",
             "🌀",
-            "#8d99ae",
+            "#f15bb5",
             (
                 "confus",
                 "labyrinthe",
@@ -184,7 +184,7 @@ EMOTIONS: dict[str, EmotionMeta] = {
                 "tourne",
             ),
         ),
-        EmotionMeta("neutre", "Neutre", "😐", "#adb5bd", ()),
+        EmotionMeta("neutre", "Neutre", "😐", "#9aa5b1", ()),
     )
 }
 
