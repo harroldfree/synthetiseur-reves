@@ -118,6 +118,37 @@ DATABASES = {
 }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# --- Redis : cache, sessions, file de tâches, événements temps réel ----------
+# Sans REDIS_URL, l'application fonctionne en mode dégradé (cache mémoire,
+# traitement en threads, polling) : utile pour les tests et un hébergement minimal.
+REDIS_URL = os.getenv("REDIS_URL", "").rstrip("/")
+
+
+def redis_db(index: int) -> str:
+    """Construit l'URL d'une base Redis logique.
+
+    Args:
+        index: Numéro de base (0 : Celery, 1 : cache, 2 : événements).
+
+    Returns:
+        L'URL complète, ou une chaîne vide si Redis n'est pas configuré.
+    """
+    return f"{REDIS_URL}/{index}" if REDIS_URL else ""
+
+
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": redis_db(1),
+            "KEY_PREFIX": "reves",
+            "TIMEOUT": 600,
+        }
+    }
+    SESSION_ENGINE = "django.contrib.sessions.backends.cached_db"
+else:
+    CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+
 # --- Authentification -------------------------------------------------------
 # Politique de mot de passe : 13 caractères minimum, au moins une lettre et un chiffre,
 # pas trop proche du nom ou de l'e-mail, pas dans la liste des mots de passe courants.
@@ -176,6 +207,33 @@ MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
+# Stockage objet S3 (MinIO en local, Cloudflare R2 / AWS S3 en production) si configuré :
+# le serveur web et le worker Celery partagent alors les images et l'audio temporaire.
+AWS_STORAGE_BUCKET_NAME = os.getenv("S3_BUCKET", "")
+if AWS_STORAGE_BUCKET_NAME:
+    DEFAULT_STORAGE = {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": AWS_STORAGE_BUCKET_NAME,
+            "endpoint_url": os.getenv("S3_ENDPOINT_URL") or None,
+            "access_key": os.getenv("S3_ACCESS_KEY", ""),
+            "secret_key": os.getenv("S3_SECRET_KEY", ""),
+            "region_name": os.getenv("S3_REGION", "us-east-1"),
+            "default_acl": None,
+            "querystring_auth": True,
+            "file_overwrite": False,
+            "addressing_style": "path",
+            "signature_version": "s3v4",
+        },
+    }
+else:
+    DEFAULT_STORAGE = {"BACKEND": "django.core.files.storage.FileSystemStorage"}
+
+STORAGES = {
+    "default": DEFAULT_STORAGE,
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
 # Uploads audio : limite stricte pour protéger la mémoire du serveur.
 MAX_AUDIO_MB = env_int("MAX_AUDIO_MB", 10)
 DATA_UPLOAD_MAX_MEMORY_SIZE = (MAX_AUDIO_MB + 1) * 1024 * 1024
@@ -183,6 +241,14 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = DATA_UPLOAD_MAX_MEMORY_SIZE
 
 # --- Paramètres métier et IA ------------------------------------------------
 DREAMS = {
+    # "live" : vraies APIs ; "fake" : réponses simulées (tests, démo hors-ligne).
+    "AI_MODE": os.getenv("AI_MODE", "live"),
+    # "celery" : worker séparé (défaut si Redis) ; "thread" : pool en mémoire ;
+    # "sync" : traitement dans la requête (tests).
+    "PIPELINE_MODE": os.getenv("PIPELINE_MODE", "celery" if REDIS_URL else "thread"),
+    "PIPELINE_WORKERS": env_int("PIPELINE_WORKERS", 2),
+    # Un rêve bloqué plus longtemps que ce délai est marqué en échec (tâche périodique).
+    "STUCK_AFTER_MINUTES": env_int("STUCK_AFTER_MINUTES", 10),
     "GROQ_API_KEY": os.getenv("GROQ_API_KEY", ""),
     "GROQ_BASE_URL": os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1"),
     "GROQ_STT_MODEL": os.getenv("GROQ_STT_MODEL", "whisper-large-v3-turbo"),
@@ -198,4 +264,21 @@ DREAMS = {
     "IMAGE_SIZE": env_int("IMAGE_SIZE", 768),
     "MAX_RETRIES": env_int("MAX_RETRIES", 2),
     "MAX_AUDIO_SECONDS": env_int("MAX_AUDIO_SECONDS", 300),
+}
+
+# --- Celery -----------------------------------------------------------------
+CELERY_BROKER_URL = redis_db(0) or "memory://"
+CELERY_RESULT_BACKEND = None  # on ne lit jamais les résultats : l'état est en base
+CELERY_TASK_IGNORE_RESULT = True
+CELERY_TASK_ACKS_LATE = True  # tâche réattribuée si le worker meurt en cours de route
+CELERY_TASK_REJECT_ON_WORKER_LOST = True
+CELERY_WORKER_PREFETCH_MULTIPLIER = 1  # tâches longues : pas de réservation en avance
+CELERY_TASK_SOFT_TIME_LIMIT = 150
+CELERY_TASK_TIME_LIMIT = 180
+CELERY_TASK_SERIALIZER = "json"
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TIMEZONE = TIME_ZONE
+CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
+CELERY_BEAT_SCHEDULE = {
+    "cleanup-stuck-dreams": {"task": "dreams.cleanup_stuck_dreams", "schedule": 300.0},
 }

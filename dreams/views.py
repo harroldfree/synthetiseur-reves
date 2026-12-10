@@ -1,4 +1,4 @@
-"""Vues : enregistrement, historique, détail, image et suppression des rêves."""
+"""Vues : enregistrement, historique, détail, suivi en direct, image, relance, suppression."""
 
 import hashlib
 
@@ -8,17 +8,19 @@ from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.http import (
     FileResponse,
+    Http404,
     HttpRequest,
     HttpResponse,
     HttpResponseNotModified,
     JsonResponse,
+    StreamingHttpResponse,
 )
 from django.shortcuts import get_object_or_404, redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from .forms import DreamCreateForm, DreamFilterForm
 from .models import Dream
-from .services.processing import process_dream
+from .services import events, pipeline
 
 # Champs volumineux inutiles dans les listes : non chargés (performance).
 LIGHT_FIELDS = ("transcript", "image_prompt", "summary")
@@ -90,10 +92,9 @@ def dream_create(request: HttpRequest) -> HttpResponse:
                 source=Dream.Source.AUDIO if audio_file else Dream.Source.TEXT,
                 transcript="" if audio_file else form.cleaned_data["text"],
             )
-            if audio_file:
-                process_dream(dream, audio_file.read(), audio_file.name)
-            else:
-                process_dream(dream)
+            audio_bytes = audio_file.read() if audio_file else None
+            filename = audio_file.name if audio_file else "texte.txt"
+            pipeline.submit(dream, audio_bytes, filename)
             if _wants_json(request):
                 return JsonResponse({"id": dream.pk, "url": dream.get_absolute_url()}, status=201)
             return redirect(dream)
@@ -125,6 +126,31 @@ def dream_detail(request: HttpRequest, pk: int) -> HttpResponse:
 
 
 @login_required
+@require_GET
+def dream_status(request: HttpRequest, pk: int) -> HttpResponse:
+    """Fragment HTML de suivi du traitement (rafraîchi par HTMX).
+
+    Quand le traitement est terminé, l'en-tête ``HX-Refresh`` recharge la page
+    pour afficher le résultat complet.
+
+    Args:
+        request: Requête HTTP.
+        pk: Identifiant du rêve.
+
+    Returns:
+        Le fragment de statut.
+    """
+    dream = get_object_or_404(
+        request.user.dreams.only("id", "status", "error_message", "updated_at"), pk=pk
+    )
+    response = render(request, "dreams/_status.html", {"dream": dream})
+    if not dream.is_processing:
+        response["HX-Refresh"] = "true"
+    return response
+
+
+@login_required
+@require_GET
 def dream_image(request: HttpRequest, pk: int) -> HttpResponse:
     """Sert l'image d'un rêve, avec cache navigateur.
 
@@ -154,6 +180,40 @@ def dream_image(request: HttpRequest, pk: int) -> HttpResponse:
     return response
 
 
+async def dream_events(request: HttpRequest, pk: int) -> HttpResponse:
+    """Flux Server-Sent Events de l'avancement d'un rêve (vue asynchrone).
+
+    Une connexion ouverte ne bloque aucun thread : le serveur ASGI peut en
+    tenir des milliers. Le navigateur se reconnecte seul en cas de coupure.
+
+    Args:
+        request: Requête HTTP.
+        pk: Identifiant du rêve.
+
+    Returns:
+        Une réponse ``text/event-stream``.
+    """
+    user = await request.auser()
+    if not user.is_authenticated:
+        return HttpResponse(status=401)
+    dream = (
+        await Dream.objects.filter(user=user, pk=pk).only("id", "status", "error_message").afirst()
+    )
+    if dream is None:
+        raise Http404
+    initial = events.event_payload(
+        dream.status, dream.get_status_display(), dream.progress, dream.error_message
+    )
+    redis_url = f"{settings.REDIS_URL}/2" if settings.REDIS_URL else ""
+    response = StreamingHttpResponse(
+        events.stream_events(redis_url, dream.pk, initial), content_type="text/event-stream"
+    )
+    response["Cache-Control"] = "no-cache"
+    response["X-Accel-Buffering"] = "no"  # désactive la mise en tampon d'un éventuel proxy
+    response["Content-Encoding"] = "identity"  # empêche GZip de retenir les événements
+    return response
+
+
 @login_required
 @require_POST
 def dream_delete(request: HttpRequest, pk: int) -> HttpResponse:
@@ -170,3 +230,26 @@ def dream_delete(request: HttpRequest, pk: int) -> HttpResponse:
     dream.delete()
     messages.success(request, "Rêve supprimé.")
     return redirect("dreams:list")
+
+
+@login_required
+@require_POST
+def dream_retry(request: HttpRequest, pk: int) -> HttpResponse:
+    """Relance l'analyse d'un rêve dont le texte est disponible.
+
+    Args:
+        request: Requête HTTP.
+        pk: Identifiant du rêve.
+
+    Returns:
+        Une redirection vers le détail du rêve.
+    """
+    dream = get_object_or_404(request.user.dreams, pk=pk)
+    if not dream.transcript:
+        messages.error(request, "L'audio n'est pas conservé : enregistrez à nouveau ce rêve.")
+        return redirect(dream)
+    dream.status = Dream.Status.PENDING
+    dream.error_message = ""
+    dream.save(update_fields=["status", "error_message", "updated_at"])
+    pipeline.submit(dream)
+    return redirect(dream)
