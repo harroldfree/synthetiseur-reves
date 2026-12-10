@@ -10,6 +10,7 @@ urlpatterns = [
     path("", views.dream_list, name="list"),
     path("nouveau/", views.dream_create, name="create"),
     path("tableau-de-bord/", views.dashboard, name="dashboard"),
+    path("monitoring/", views.monitoring, name="monitoring"),
     path("<int:pk>/", views.dream_detail, name="detail"),
     path("<int:pk>/statut/", views.dream_status, name="status"),
     path("<int:pk>/evenements/", views.dream_events, name="events"),

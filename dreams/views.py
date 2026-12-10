@@ -3,9 +3,12 @@
 import hashlib
 import statistics
 from collections import Counter, defaultdict
+from datetime import timedelta
+from decimal import Decimal
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.decorators import login_required
 from django.core.cache import cache
 from django.core.paginator import Paginator
@@ -25,10 +28,11 @@ from django.views.decorators.http import require_GET, require_POST
 
 from .emotions import EMOTIONS, mood_score
 from .forms import DreamCreateForm, DreamFilterForm
-from .models import Dream
+from .models import ApiCall, Dream
+from .prometheus import quantile
 from .services import events, pipeline
 from .services.cache import stats_key
-from .services.quota import can_create_dream, dreams_today
+from .services.quota import can_create_dream, dreams_today, month_cost
 
 # Champs volumineux inutiles dans les listes : non chargés (performance).
 LIGHT_FIELDS = ("transcript", "image_prompt", "summary")
@@ -376,3 +380,58 @@ def dashboard(request: HttpRequest) -> HttpResponse:
         cache.set(key, stats, settings.DREAMS["DASHBOARD_CACHE_SECONDS"])
     context = {**stats, "dominant": EMOTIONS.get(stats["dominant"]) if stats["dominant"] else None}
     return render(request, "dreams/dashboard.html", {"form": form, **context})
+
+
+@staff_member_required
+def monitoring(request: HttpRequest) -> HttpResponse:
+    """Monitoring des APIs IA : taux de succès, latences, coût du mois.
+
+    Args:
+        request: Requête HTTP.
+
+    Returns:
+        La page de monitoring (réservée aux administrateurs).
+    """
+    since = timezone.now() - timedelta(days=7)
+    calls = ApiCall.objects.filter(created_at__gte=since).values_list(
+        "provider", "operation", "success", "latency_ms"
+    )
+    grouped: dict[tuple, list] = defaultdict(list)
+    for provider, operation, success, latency in calls:
+        grouped[(provider, operation)].append((success, latency))
+    rows = []
+    for (provider, operation), items in sorted(grouped.items()):
+        latencies = [latency for ok, latency in items if ok]
+        rows.append(
+            {
+                "provider": provider,
+                "operation": operation,
+                "count": len(items),
+                "success_rate": round(100 * sum(ok for ok, _ in items) / len(items), 1),
+                "p50": int(quantile(latencies, 0.5)),
+                "p95": int(quantile(latencies, 0.95)),
+            }
+        )
+    dreams = Dream.objects.filter(created_at__gte=since, status=Dream.Status.DONE).values_list(
+        "timings", flat=True
+    )
+    totals = [sum(t.values()) for t in dreams if t]
+    budget = Decimal(str(settings.DREAMS["MONTHLY_BUDGET_EUR"]))
+    cost = month_cost()
+    return render(
+        request,
+        "dreams/monitoring.html",
+        {
+            "rows": rows,
+            "pipeline_p50": int(quantile(totals, 0.5)),
+            "pipeline_p95": int(quantile(totals, 0.95)),
+            "dream_count": len(totals),
+            "failed": Dream.objects.filter(
+                created_at__gte=since, status=Dream.Status.FAILED
+            ).count(),
+            "month_cost": cost,
+            "budget": budget,
+            "budget_pct": round(float(cost / budget * 100), 2) if budget else 0,
+            "recent_errors": ApiCall.objects.filter(success=False).order_by("-created_at")[:10],
+        },
+    )
