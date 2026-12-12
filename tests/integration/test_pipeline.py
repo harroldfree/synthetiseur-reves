@@ -1,6 +1,7 @@
 """Tests du pipeline : transcription, analyse, image, en arrière-plan et en temps réel."""
 
 import io
+import threading
 from datetime import timedelta
 from unittest.mock import MagicMock, patch
 
@@ -177,8 +178,13 @@ def test_submit_thread_mode_uses_executor(settings, user):
     executor.submit.assert_called_once_with(pipeline._run_in_thread, dream.pk, b"audio", "a.webm")
 
 
+@pytest.mark.django_db(transaction=True)
 def test_run_in_thread_processes_dream(text_dream):
-    pipeline._run_in_thread(text_dream.pk, None, "texte.txt")
+    # Vrai thread, comme en production : il ouvre puis ferme sa propre connexion
+    # à la base (avec PostgreSQL, fermer celle du test interromprait sa transaction).
+    worker = threading.Thread(target=pipeline._run_in_thread, args=(text_dream.pk, None, "t.txt"))
+    worker.start()
+    worker.join(timeout=60)
     text_dream.refresh_from_db()
     assert text_dream.status == Dream.Status.DONE
 
