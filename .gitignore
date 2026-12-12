@@ -7,11 +7,10 @@ db.sqlite3
 staticfiles/
 media/
 .coverage
+loadtest/resultats*
 coverage.xml
 htmlcov/
 .pytest_cache/
 .ruff_cache/
 *.log
 .DS_Store
-# Jeton lu par Prometheus (même valeur que METRICS_TOKEN)
-monitoring/metrics_token
