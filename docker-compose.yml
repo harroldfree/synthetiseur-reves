@@ -1,0 +1,143 @@
+# Architecture complète en local.
+#   docker compose up --build                       → application  http://localhost:8000
+#   docker compose --profile monitoring up --build  → + Grafana    http://localhost:3000
+#                                                     + Prometheus http://localhost:9090
+#   Console RustFS (stockage objet S3)              → http://localhost:9001
+
+x-app: &app
+  build: .
+  image: synthetiseur-reves:local
+  env_file: .env
+  environment:
+    DATABASE_URL: postgres://reves:reves@db:5432/reves
+    REDIS_URL: redis://redis:6379
+    S3_BUCKET: reves
+    S3_ENDPOINT_URL: http://storage:9000
+    S3_ACCESS_KEY: ${S3_ACCESS_KEY:-reves}
+    S3_SECRET_KEY: ${S3_SECRET_KEY:-reves-secret-2026}
+    DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,web
+    METRICS_TOKEN: ${METRICS_TOKEN:-metrics-local-token}
+  depends_on:
+    db:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+    storage:
+      condition: service_started
+  restart: unless-stopped
+
+services:
+  web:
+    <<: *app
+    command: ["web"]
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    depends_on:
+      web:
+        condition: service_healthy  # migrations appliquées avant de traiter des rêves
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: reves
+      POSTGRES_USER: reves
+      POSTGRES_PASSWORD: reves
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reves"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # AOF : la file de tâches survit à un redémarrage de Redis.
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "256mb", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+    restart: unless-stopped
+
+  storage:
+    # Stockage objet compatible S3 (RustFS, licence Apache 2.0).
+    # MinIO n'est plus utilisable : ses images communautaires ne sont plus publiées.
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ADDRESS: 0.0.0.0:9001
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-reves}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-reves-secret-2026}
+      RUSTFS_LOG_LEVEL: warn
+    ports:
+      - "9001:9001"
+    volumes:
+      - objectdata:/data
+    restart: unless-stopped
+
+  metrics-token:
+    # Transmet METRICS_TOKEN à Prometheus sous forme de fichier (aucun secret versionné).
+    image: busybox:1.36
+    profiles: ["monitoring"]
+    environment:
+      METRICS_TOKEN: ${METRICS_TOKEN:-metrics-local-token}
+    command: ["sh", "-c", "printf %s \"$$METRICS_TOKEN\" > /secrets/metrics_token && chmod 444 /secrets/metrics_token"]
+    volumes:
+      - metricstoken:/secrets
+
+  prometheus:
+    image: prom/prometheus:latest
+    profiles: ["monitoring"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - metricstoken:/etc/prometheus/secrets:ro
+      - promdata:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      metrics-token:
+        condition: service_completed_successfully
+      web:
+        condition: service_healthy
+
+  grafana:
+    image: grafana/grafana:latest
+    profiles: ["monitoring"]
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin-reves}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafanadata:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+
+volumes:
+  pgdata:
+  redisdata:
+  objectdata:
+  promdata:
+  grafanadata:
+  metricstoken:
