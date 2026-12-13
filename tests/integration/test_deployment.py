@@ -60,3 +60,19 @@ def test_seed_demo_creates_user_and_dreams(db):
     dreams = Dream.objects.filter(user=user)
     assert dreams.count() == 3
     assert all(d.status == Dream.Status.DONE and d.image for d in dreams)
+
+
+def test_postgresql_uses_connection_pool_without_persistent_connections():
+    """Non-régression SR-24 : sous Uvicorn, les connexions persistantes fuyaient."""
+    script = (
+        "from django.conf import settings; db = settings.DATABASES['default']; "
+        "print(db['CONN_MAX_AGE'], db['OPTIONS']['pool']['max_size'])"
+    )
+    result = run_manage("shell", "-c", script, DATABASE_URL="postgres://u:p@localhost:5432/reves")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split()[-2:] == ["0", "10"]
+
+
+def test_no_persistent_connections(settings):
+    # SQLite en local, PostgreSQL + pool en CI : jamais de connexion gardée entre deux requêtes.
+    assert settings.DATABASES["default"]["CONN_MAX_AGE"] == 0
