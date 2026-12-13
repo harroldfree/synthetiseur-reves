@@ -133,13 +133,17 @@ TEMPLATES = [
 
 # --- Base de données --------------------------------------------------------
 # SQLite en local, PostgreSQL via DATABASE_URL.
-DATABASES = {
-    "default": dj_database_url.config(
-        default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}",
-        conn_max_age=env_int("DB_CONN_MAX_AGE", 600),
-        conn_health_checks=True,
-    )
-}
+# Pas de connexions persistantes (CONN_MAX_AGE) : sous un serveur ASGI (Uvicorn), Django ne
+# les réutilise pas et chaque requête en laisse une ouverte jusqu'à saturer PostgreSQL
+# (« too many clients already »). Avec PostgreSQL, un pool de connexions par processus
+# (Django 5.1+, psycopg_pool) réutilise un petit nombre de connexions en toute sécurité.
+DATABASES = {"default": dj_database_url.config(default=f"sqlite:///{BASE_DIR / 'db.sqlite3'}")}
+if DATABASES["default"]["ENGINE"] == "django.db.backends.postgresql":
+    DATABASES["default"].setdefault("OPTIONS", {})["pool"] = {
+        "min_size": env_int("DB_POOL_MIN_SIZE", 1),
+        "max_size": env_int("DB_POOL_MAX_SIZE", 10),
+        "timeout": env_int("DB_POOL_TIMEOUT", 10),
+    }
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- Redis : cache, sessions, file de tâches, événements temps réel ----------
