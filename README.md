@@ -8,6 +8,14 @@ pour suivre l'évolution de vos nuits. L'avancement s'affiche **en temps réel**
 
 Suivi des tickets : [Jira (projet SR)](https://harroldnous.atlassian.net/jira/software/projects/SR/boards/1).
 
+## Documents de rendu
+
+| Document | Fichier |
+|---|---|
+| Rapport technique | [rendu/rapport_harrold.pdf](rendu/rapport_harrold.pdf) |
+| Post-mortem individuel | [rendu/postmortem_harrold.pdf](rendu/postmortem_harrold.pdf) |
+| Préparation de la code review | [docs/code_review.md](docs/code_review.md) |
+
 ---
 
 ## Sommaire
@@ -259,5 +267,6 @@ templates/ static/ interface (Bootstrap, HTMX, Chart.js, EventSource)
 monitoring/        Prometheus + Grafana (provisionnés)
 tests/             unitaires + intégration
 loadtest/          test de charge Locust
-docs/              rapport technique, préparation de la code review, trame du post-mortem
+docs/              rapport technique (Markdown), préparation de la code review, captures
+rendu/             rapport technique et post-mortem (PDF)
 ```
