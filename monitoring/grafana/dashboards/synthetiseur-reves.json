@@ -110,7 +110,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(reves_api_calls_total{success=\"false\"}) / clamp_min(sum(reves_api_calls_total), 1)",
+          "expr": "(sum(reves_api_calls_total{success=\"false\"}) or vector(0)) / clamp_min(sum(reves_api_calls_total), 1)",
           "legendFormat": ""
         }
       ],
