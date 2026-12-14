@@ -1,0 +1,13 @@
+{% autoescape off %}Bonjour {{ user.username }},
+
+Bienvenue sur le Synthétiseur de rêves !
+
+Pour activer votre compte, cliquez sur ce lien (valable 3 jours) :
+
+{{ url }}
+
+Si vous n'êtes pas à l'origine de cette inscription, ignorez simplement cet e-mail :
+aucun compte ne sera activé.
+
+L'équipe du Synthétiseur de rêves
+{% endautoescape %}

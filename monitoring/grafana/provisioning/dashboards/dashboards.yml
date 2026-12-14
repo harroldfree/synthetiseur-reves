@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: synthetiseur-reves
+    folder: Synthétiseur de rêves
+    type: file
+    options:
+      path: /var/lib/grafana/dashboards

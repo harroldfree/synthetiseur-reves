@@ -1,0 +1,137 @@
+name: CI/CD
+
+on:
+  push:
+    branches: [main, develop]
+    tags: ["v*"]
+  pull_request:
+    branches: [main, develop]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  IMAGE: ghcr.io/${{ github.repository }}
+
+jobs:
+  lint:
+    name: Lint (PEP 8, docstrings Google)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - run: pip install "ruff==0.17.6"
+      - run: ruff check . --output-format=github
+      - run: ruff format --check .
+
+  test:
+    name: Tests + couverture (PostgreSQL)
+    runs-on: ubuntu-latest
+    needs: lint
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: reves
+          POSTGRES_PASSWORD: reves
+          POSTGRES_DB: reves
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U reves" --health-interval 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://reves:reves@localhost:5432/reves
+      DJANGO_SECRET_KEY: ci-secret-key-not-used-in-production
+      AI_MODE: fake
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Migrations à jour
+        run: python manage.py makemigrations --check --dry-run
+      - name: Vérification de sécurité Django
+        run: >-
+          DJANGO_ENV=production
+          DJANGO_SECRET_KEY=$(python -c "import secrets;print(secrets.token_urlsafe(50))")
+          python manage.py check --deploy --fail-level ERROR
+      - name: Tests
+        run: pytest --cov --cov-report=term-missing --cov-report=xml --junitxml=junit.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rapports-tests
+          path: |
+            coverage.xml
+            junit.xml
+
+  docker:
+    name: Build Docker + test de démarrage
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build de l'image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          tags: synthetiseur-reves:local
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Démarrage de l'architecture complète (APIs simulées)
+        run: |
+          cp .env.example .env
+          echo "AI_MODE=fake" >> .env
+          docker compose up -d --no-build --wait --wait-timeout 180
+      - name: Sonde de santé
+        run: curl -fsS http://localhost:8000/healthz
+      - name: Logs en cas d'échec
+        if: failure()
+        run: docker compose logs --tail 100
+      - name: Arrêt
+        if: always()
+        run: docker compose down -v
+
+  publish:
+    name: Publication de l'image (GHCR)
+    runs-on: ubuntu-latest
+    needs: docker
+    # Livraison continue : chaque version de main et chaque tag v* produit une image prête à lancer.
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+            type=semver,pattern={{version}}
+            type=sha,format=short
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

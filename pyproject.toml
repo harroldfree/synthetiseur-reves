@@ -25,4 +25,18 @@ DJANGO_SETTINGS_MODULE = "config.settings"
 python_files = ["test_*.py"]
 addopts = "-q --strict-markers"
 markers = ["django_db: tests qui utilisent la base"]
-filterwarnings = ["ignore::DeprecationWarning"]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+    # WhiteNoise : staticfiles/ n'existe qu'après collectstatic (image Docker), pas en test.
+    "ignore:No directory at:UserWarning",
+]
+
+[tool.coverage.run]
+source = ["accounts", "core", "dreams"]
+omit = ["*/migrations/*", "*/admin.py", "*/apps.py"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 70

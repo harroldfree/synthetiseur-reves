@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% load l10n %}
+{% block title %}Monitoring · Synthétiseur de rêves{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Monitoring des APIs (7 derniers jours)</h1>
+<div class="row g-3 mb-4">
+  <div class="col-6 col-lg-3"><div class="card card-dream kpi p-3"><span class="text-secondary small">Rêves terminés</span><span class="kpi-value">{{ dream_count }}</span></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-dream kpi p-3"><span class="text-secondary small">Échecs pipeline</span><span class="kpi-value">{{ failed }}</span></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-dream kpi p-3"><span class="text-secondary small">Pipeline p50 / p95</span><span class="kpi-value">{{ pipeline_p50 }} / {{ pipeline_p95 }} ms</span></div></div>
+  <div class="col-6 col-lg-3"><div class="card card-dream kpi p-3"><span class="text-secondary small">Coût du mois</span><span class="kpi-value">{{ month_cost|floatformat:3 }} €</span>
+    <div class="progress mt-2" role="progressbar" aria-label="Budget consommé" aria-valuenow="{{ budget_pct|unlocalize }}" aria-valuemin="0" aria-valuemax="100" style="height:6px"><div class="progress-bar {% if budget_pct > 80 %}bg-danger{% else %}bg-dream{% endif %}" style="width: {{ budget_pct|unlocalize }}%"></div></div>
+    <span class="small text-secondary">{{ budget_pct|floatformat:2 }} % de {{ budget }} €</span></div></div>
+</div>
+<div class="card card-dream p-3 mb-4">
+  <div class="table-responsive">
+    <table class="table table-dark table-hover align-middle mb-0">
+      <caption class="text-secondary">Latences des appels réussis, retries compris</caption>
+      <thead><tr><th scope="col">Fournisseur</th><th scope="col">Opération</th><th scope="col">Appels</th><th scope="col">Succès</th><th scope="col">p50</th><th scope="col">p95</th></tr></thead>
+      <tbody>
+      {% for row in rows %}
+        <tr><td>{{ row.provider }}</td><td>{{ row.operation }}</td><td>{{ row.count }}</td>
+          <td><span class="badge {% if row.success_rate >= 95 %}text-bg-success{% elif row.success_rate >= 80 %}text-bg-warning{% else %}text-bg-danger{% endif %}">{{ row.success_rate }} %</span></td>
+          <td>{{ row.p50 }} ms</td><td>{{ row.p95 }} ms</td></tr>
+      {% empty %}
+        <tr><td colspan="6" class="text-secondary">Aucun appel enregistré.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<h2 class="h5">Dernières erreurs</h2>
+<ul class="list-group">
+  {% for call in recent_errors %}
+  <li class="list-group-item bg-transparent text-light"><span class="text-secondary small">{{ call.created_at|date:"d/m H:i" }}</span> <strong>{{ call.provider }}/{{ call.operation }}</strong> {{ call.status_code|default:"" }} : {{ call.error|truncatechars:140 }}</li>
+  {% empty %}
+  <li class="list-group-item bg-transparent text-secondary">Aucune erreur 🎉</li>
+  {% endfor %}
+</ul>
+{% endblock %}
